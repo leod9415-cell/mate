@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "MateIt",
-  "version": "1.6.9",
+  "version": "1.7.0",
   "action": {
     "default_popup": "src/popup/popup.html",
     "default_icon": "assets/icon.png"
@@ -16,7 +16,9 @@
         "src/live/live-game-observer.js"
       ],
       "matches": [
-        "*://*.chess.com/*"
+        "*://*.chess.com/*",
+        "*://lichess.org/*",
+        "*://*.lichess.org/*"
       ],
       "css": [
         "assets/main-BZ8SRW66.css"
@@ -37,7 +39,9 @@
   "web_accessible_resources": [
     {
       "matches": [
-        "*://*.chess.com/*"
+        "*://*.chess.com/*",
+        "*://lichess.org/*",
+        "*://*.lichess.org/*"
       ],
       "resources": [
         "assets/main.js-CkE2vvB4.js",
