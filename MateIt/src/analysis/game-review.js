@@ -30,8 +30,9 @@ export function buildReplay(pgn) {
     positions.push({fen:afterFen, move:made, ply:index+1, san:made.san});
   });
   const sans=history.map(x=>x.san);
-  const opening=OPENING_LINES.find(line=>line.every((san,i)=>sans[i]===san));
-  return {headers,history,positions,startFen,opening:opening ? opening.join(" ") : (headers.Opening || "")};
+  const opening=OPENING_LINES.find(line=>sans.length>=4 && sans.slice(0,Math.min(sans.length,line.length)).every((san,i)=>line[i]===san));
+  const bookPlies=opening ? Math.min(sans.length,opening.length) : 0;
+  return {headers,history,positions,startFen,opening:opening ? opening.join(" ") : (headers.Opening || ""),bookPlies};
 }
 function material(board,color) {
   const values={p:1,n:3,b:3.25,r:5,q:9,k:0};
@@ -62,7 +63,8 @@ export async function analyseReplay(replay,engine,{depth=10,onProgress=()=>{},on
     onProgress({current:i+1,total:replay.history.length,phase:"Played move"});
     const after=await analysePosition(engine,move.afterFen,depth);
     const classified=classifyReviewedMove(move,before,after);
-    const row={...move,bestScore:before.score,playedScore:after.score,bestLine:before.pv,classification:classified};
+    const bookMove=move.ply<=replay.bookPlies;
+    const row={...move,bestScore:before.score,playedScore:after.score,bestLine:before.pv,classification:bookMove?{label:"book",symbol:"📖",title:"Recognised opening-book move",centipawnLoss:classified.centipawnLoss}:classified};
     results.push(row);onMove(row,i);
   }
   return results;
