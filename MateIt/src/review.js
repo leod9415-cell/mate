@@ -85,7 +85,7 @@ function renderReviewRows(rows){
     const b=document.createElement("button");b.className="review-move"+(index===selectedPly-1?" active":"");
     const grade=document.createElement("span");grade.className="grade";grade.textContent=row.classification.symbol;
     const move=document.createElement("span");move.textContent=(row.color==="w"?(Math.floor(index/2)+1)+". ":"")+row.san;
-    const detail=document.createElement("small");detail.textContent=row.classification.label.toUpperCase()+" · "+(row.classification.centipawnLoss==null?"unrated":Math.round(row.classification.centipawnLoss)+" cp");
+    const detail=document.createElement("small");detail.textContent=row.classification.label.toUpperCase()+" · "+(row.classification.centipawnLoss==null?"unrated":Math.round(row.classification.centipawnLoss)+" cp")+" · reply "+(row.opponentReply||"—");
     b.append(grade,move,detail);b.title=row.classification.title;b.addEventListener("click",()=>selectPly(index+1));$("reviewMoves").append(b);
   });
 }
