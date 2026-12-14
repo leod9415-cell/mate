@@ -108,7 +108,8 @@
   }
 
   function boardFen(board, moveCount = 0) {
-    const direct = board?.getAttribute("data-fen") || board?.getAttribute("fen");
+    const direct = board?.getAttribute("data-fen") || board?.getAttribute("fen") ||
+      board?.closest("[data-fen]")?.getAttribute("data-fen") || board?.closest("[fen]")?.getAttribute("fen");
     if (direct && direct.split(/\s+/).length === 6) return direct;
     if (!board) return "";
     if (board.matches("cg-board")) {
@@ -142,7 +143,8 @@
       for(let rank=8;rank>=1;rank--){let row="",empty=0;for(let file=0;file<8;file++){const piece=pieces.get("abcdefgh"[file]+rank);if(!piece)empty++;else{if(empty)row+=empty,empty=0;row+=piece;}}if(empty)row+=empty;ranks.push(row);}
       const placement=ranks.join("/");
       if(!placement.includes("K")||!placement.includes("k")) return "";
-      const turnClass=wrap?.classList.contains("turn-white")?"w":wrap?.classList.contains("turn-black")?"b":null;
+      const turnClass=(wrap?.classList.contains("turn-white")||board.classList.contains("turn-white"))?"w":
+        (wrap?.classList.contains("turn-black")||board.classList.contains("turn-black"))?"b":null;
       const turn=turnClass||(moveCount%2===0?"w":"b");
       const full=Math.max(1,Math.floor(moveCount/2)+1);
       return placement+" "+turn+" - - 0 "+full;
