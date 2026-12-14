@@ -1,2 +1,135 @@
-(function(){const r=document.createElement("link").relList;if(r&&r.supports&&r.supports("modulepreload"))return;for(const e of document.querySelectorAll('link[rel="modulepreload"]'))i(e);new MutationObserver(e=>{for(const o of e)if(o.type==="childList")for(const f of o.addedNodes)f.tagName==="LINK"&&f.rel==="modulepreload"&&i(f)}).observe(document,{childList:!0,subtree:!0});function u(e){const o={};return e.integrity&&(o.integrity=e.integrity),e.referrerPolicy&&(o.referrerPolicy=e.referrerPolicy),e.crossOrigin==="use-credentials"?o.credentials="include":e.crossOrigin==="anonymous"?o.credentials="omit":o.credentials="same-origin",o}function i(e){if(e.ep)return;e.ep=!0;const o=u(e);fetch(e.href,o)}})();function h(c,r){return c==="mate"?`${r>0?"+":"-"}M${Math.abs(r)}`:`${r>0?"+":""}${(r/100).toFixed(2)}`}chrome.runtime.onConnect.addListener(c=>{if(c.name!=="mateit-engine"||!c.sender.tab)return;let r,u=!1,i,e,o;function f(){clearTimeout(e),r?.terminate(),r=null,u=!1,i=null}function a(n){const t=i?.id;f(),t!==void 0&&c.postMessage({id:t,error:n})}function d(){clearTimeout(e);const{fen:n,limit:t}=i,s=t.type==="time";e=setTimeout(()=>a("Stockfish search timed out"),s?t.value+5e3:12e4),r.postMessage(`position fen ${n}`),r.postMessage(`go ${s?"movetime":"depth"} ${t.value}`)}function m(n){if(n==="uciok"){u=!0,i&&d();return}if(!i)return;const t=n.match(/^info .*\bscore (cp|mate) (-?\d+)\b/);t&&(o=h(t[1],Number(t[2])));const s=n.match(/^bestmove\s+(\S+)/);if(s){const l=s[1],p=/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(l)?l:null;c.postMessage({id:i.id,bestMove:p,score:o}),clearTimeout(e),i=null}}c.onMessage.addListener(n=>{if(n.type==="cancel"){i?.id===n.id&&f();return}if(n.type==="search"){if(i&&f(),i=n,o="0.00",u){d();return}try{const t=new Worker(chrome.runtime.getURL("engine/stockfish.js"));r=t,t.onmessage=({data:s})=>{if(t===r&&typeof s=="string")for(const l of s.split(`
-`))m(l.trim())},t.onerror=s=>{t===r&&a(s.message||"Stockfish worker failed")},e=setTimeout(()=>a("Stockfish startup timed out"),1e4),t.postMessage("uci")}catch(t){a(t.message)}}}),c.onDisconnect.addListener(f)});
+// Persistent Stockfish host for MateIt's offscreen extension document.
+chrome.runtime.onConnect.addListener((port) => {
+  if (port.name !== "mateit-engine" || !port.sender?.tab) return;
+
+  let worker = null;
+  let ready = false;
+  let active = null;
+  let startupTimer = null;
+  let searchTimer = null;
+  let lines = new Map();
+
+  const clearTimers = () => {
+    clearTimeout(startupTimer);
+    clearTimeout(searchTimer);
+    startupTimer = null;
+    searchTimer = null;
+  };
+
+  const stopActive = () => {
+    clearTimeout(searchTimer);
+    searchTimer = null;
+    if (worker && active) worker.postMessage("stop");
+    active = null;
+  };
+
+  const fail = (message) => {
+    const id = active?.id;
+    clearTimers();
+    active = null;
+    if (id !== undefined) port.postMessage({ id, error: String(message) });
+  };
+
+  const scoreText = (type, value) =>
+    type === "mate"
+      ? (value > 0 ? "+" : "-") + "M" + Math.abs(value)
+      : (value > 0 ? "+" : "") + (value / 100).toFixed(2);
+
+  const finish = () => {
+    if (!active) return;
+    const id = active.id;
+    const result = [...lines.values()]
+      .sort((a, b) => a.multipv - b.multipv)
+      .map((line) => ({
+        multipv: line.multipv,
+        depth: line.depth,
+        pv: line.pv,
+        score: line.score
+      }));
+    clearTimeout(searchTimer);
+    searchTimer = null;
+    active = null;
+    port.postMessage({ id, lines: result });
+  };
+
+  const handleLine = (raw) => {
+    const line = String(raw).trim();
+    if (line === "uciok") {
+      ready = true;
+      if (active) beginSearch();
+      return;
+    }
+    if (!active) return;
+
+    if (line.startsWith("info ")) {
+      const multipv = Number(line.match(/\bmultipv (\d+)/)?.[1] || 1);
+      const depth = Number(line.match(/\bdepth (\d+)/)?.[1] || 0);
+      const scoreMatch = line.match(/\bscore (cp|mate) (-?\d+)/);
+      const pvMatch = line.match(/\bpv (.+)$/);
+      if (scoreMatch || pvMatch) {
+        const previous = lines.get(multipv) || { multipv, depth: 0, pv: [], score: "" };
+        lines.set(multipv, {
+          multipv,
+          depth: Math.max(depth, previous.depth),
+          pv: pvMatch ? pvMatch[1].trim().split(/\s+/) : previous.pv,
+          score: scoreMatch ? scoreText(scoreMatch[1], Number(scoreMatch[2])) : previous.score
+        });
+      }
+      return;
+    }
+    if (line.startsWith("bestmove ")) finish();
+  };
+
+  const ensureWorker = () => {
+    if (worker) return;
+    worker = new Worker(chrome.runtime.getURL("engine/stockfish.js"));
+    worker.addEventListener("message", (event) => {
+      if (worker !== event.currentTarget) return;
+      for (const line of String(event.data || "").split("\n")) handleLine(line);
+    });
+    worker.addEventListener("error", (event) => {
+      fail(event.message || "Stockfish worker failed");
+    });
+    startupTimer = setTimeout(() => {
+      if (!ready) fail("Stockfish startup timed out");
+    }, 15000);
+    worker.postMessage("uci");
+  };
+
+  const beginSearch = () => {
+    if (!active || !ready || !worker) return;
+    clearTimeout(startupTimer);
+    startupTimer = null;
+    const request = active;
+    lines = new Map();
+    worker.postMessage("setoption name MultiPV value 3");
+    worker.postMessage("position fen " + request.fen);
+    worker.postMessage("go movetime " + request.limit.value);
+    searchTimer = setTimeout(() => fail("Stockfish search timed out"), request.limit.value + 6000);
+  };
+
+  port.onMessage.addListener((message) => {
+    if (message?.type === "cancel") {
+      if (active?.id === message.id) stopActive();
+      return;
+    }
+    if (message?.type !== "search") return;
+    stopActive();
+    active = message;
+    lines = new Map();
+    try {
+      ensureWorker();
+      if (ready) beginSearch();
+    } catch (error) {
+      fail(error?.message || error);
+    }
+  });
+
+  port.onDisconnect.addListener(() => {
+    clearTimers();
+    active = null;
+    worker?.terminate();
+    worker = null;
+    ready = false;
+  });
+});
