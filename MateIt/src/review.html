@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MateIt — Analysis</title>
+<style>
+:root{color-scheme:dark;--bg:#0d120e;--surface:#151d17;--surface2:#1b261e;--line:#2c3a30;--text:#f1f5ef;--muted:#9aa99d;--green:#b5ef54;--red:#ff7b72}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 12% 0%,#1b2a1d 0,transparent 35%),var(--bg);color:var(--text);font:14px/1.5 Inter,system-ui,sans-serif}
+header{height:68px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 clamp(18px,4vw,56px);background:#0e1510e8;position:sticky;top:0;z-index:2;backdrop-filter:blur(14px)}
+.brand{display:flex;align-items:center;gap:11px;font-weight:900;letter-spacing:.08em}.mark{background:var(--green);color:#15200f;border-radius:10px;width:34px;height:34px;display:grid;place-items:center;font-size:18px}.status{color:var(--muted);font-size:12px}.wrap{max-width:1180px;margin:0 auto;padding:34px clamp(16px,4vw,48px) 60px}
+h1{font-size:clamp(27px,4vw,42px);letter-spacing:-.05em;line-height:1.05;margin:0 0 10px}.lead{color:var(--muted);margin:0 0 28px;max-width:660px}
+.grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(320px,.85fr);gap:18px;align-items:start}.panel{background:linear-gradient(145deg,#19231b,#131a15);border:1px solid var(--line);border-radius:17px;padding:20px;box-shadow:0 16px 44px #0003}.panel h2{font-size:15px;margin:0 0 5px}.hint{font-size:12px;color:var(--muted);margin:0 0 15px}
+textarea,input,select{width:100%;background:#0d140f;border:1px solid #344338;border-radius:10px;color:var(--text);padding:12px;font:13px/1.5 ui-monospace,monospace;outline:none}textarea:focus,input:focus,select:focus{border-color:var(--green)}textarea{min-height:118px;resize:vertical}
+.row{display:flex;gap:9px;align-items:center;margin-top:10px;flex-wrap:wrap}.row>*{flex:1}.btn{border:0;border-radius:10px;padding:11px 15px;background:var(--green);color:#17200f;font-weight:850;cursor:pointer}.btn.secondary{background:#26352a;color:var(--text);border:1px solid #3c4c3f}.btn:disabled{opacity:.5;cursor:not-allowed}
+label{display:block;color:var(--muted);font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;margin:14px 0 7px}
+.metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin:15px 0}.metric{background:#101811;border:1px solid var(--line);padding:12px;border-radius:11px}.metric b{display:block;font-size:19px}.metric span{color:var(--muted);font-size:10px;text-transform:uppercase;letter-spacing:.08em}
+#lines{display:grid;gap:8px}.line{background:#101811;border:1px solid var(--line);border-radius:11px;padding:12px;display:flex;gap:12px;align-items:center}.rank{color:var(--green);font-weight:900}.line main{min-width:0;flex:1}.pv{font:12px/1.5 ui-monospace,monospace;overflow-wrap:anywhere}.score{font-weight:800;white-space:nowrap}.line button{background:#26352a;color:var(--text);border:1px solid #405044;border-radius:7px;padding:6px 9px;cursor:pointer}
+#moves{display:flex;flex-wrap:wrap;gap:6px;max-height:210px;overflow:auto}.move{background:#101811;border:1px solid var(--line);border-radius:7px;padding:5px 8px;color:var(--text);font:12px ui-monospace,monospace}.empty{color:var(--muted);font-size:12px;padding:13px;border:1px dashed #344338;border-radius:10px}
+#message{font-size:12px;color:var(--muted);margin-top:10px;min-height:18px}.safe{border-left:3px solid var(--green);padding:9px 12px;background:#142018;border-radius:0 8px 8px 0;color:#b8c8ba;font-size:11px;margin-top:14px}
+@media(max-width:820px){.grid{grid-template-columns:1fr}.status{display:none}}
+</style></head>
+<body>
+<header><div class="brand"><div class="mark">M</div>MATEIT <span style="font-size:10px;color:var(--muted);font-weight:600;letter-spacing:.12em">ANALYSIS STUDIO</span></div><div class="status" id="engineStatus">ENGINE · NOT STARTED</div></header>
+<div class="wrap"><h1>Make every move<br>make sense.</h1><p class="lead">A focused workspace for completed-game review, position analysis and exploring alternative continuations. Stockfish runs locally.</p>
+<div class="grid"><section class="panel">
+<h2>Position analysis</h2><p class="hint">Paste a FEN to analyse the position. You can also use the sample position to test the engine.</p>
+<label for="fen">FEN position</label><textarea id="fen" spellcheck="false">r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 2 3</textarea>
+<div class="row"><div><label for="depth">Search depth</label><select id="depth"><option value="10">Quick · 10</option><option value="14" selected>Balanced · 14</option><option value="18">Deep · 18</option><option value="22">Very deep · 22</option></select></div><div><label for="multipv">Candidate lines</label><select id="multipv"><option>1</option><option selected>3</option><option>5</option></select></div></div>
+<div class="row"><button class="btn" id="analyse">Analyse position</button><button class="btn secondary" id="stop" disabled>Stop</button></div>
+<div class="metrics"><div class="metric"><b id="best">—</b><span>Best move</span></div><div class="metric"><b id="eval">—</b><span>Evaluation</span></div><div class="metric"><b id="depthOut">—</b><span>Depth reached</span></div></div>
+<label>Engine candidate lines</label><div id="lines"><div class="empty">Run an analysis to see Stockfish variations here.</div></div><div id="message">Starting local engine when you first analyse.</div>
+<div class="safe">Engine suggestions are intended for completed games, analysis boards and practice. Live competitive games remain observer-only.</div>
+</section>
+<section class="panel"><h2>Game import</h2><p class="hint">Load a PGN to inspect its move sequence. Position-by-position scoring will be added once PGN-to-board replay is connected.</p>
+<label for="pgn">Paste PGN</label><textarea id="pgn" placeholder='[Event "Casual game"]&#10;1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 *'></textarea>
+<div class="row"><button class="btn secondary" id="loadPgn">Load move list</button><button class="btn secondary" id="clearPgn">Clear</button></div>
+<div class="metrics"><div class="metric"><b id="moveCount">0</b><span>Moves found</span></div><div class="metric"><b id="whiteName">—</b><span>White</span></div><div class="metric"><b id="blackName">—</b><span>Black</span></div></div>
+<label>Moves · click to copy SAN</label><div id="moves"><div class="empty">Your imported moves will appear here.</div></div>
+<div class="safe">Move list parsing removes comments, variations and move numbers. It does not yet validate legality or calculate evaluations for every ply.</div>
+</section></div></div>
+<script type="module" src="review.js"></script></body></html>
