@@ -64,7 +64,7 @@ export async function analyseReplay(replay,engine,{depth=10,onProgress=()=>{},on
     const after=await analysePosition(engine,move.afterFen,depth);
     const classified=classifyReviewedMove(move,before,after);
     const bookMove=move.ply<=replay.bookPlies;
-    const row={...move,bestScore:before.score,playedScore:after.score,bestLine:before.pv,classification:bookMove?{label:"book",symbol:"📖",title:"Recognised opening-book move",centipawnLoss:classified.centipawnLoss}:classified};
+    const row={...move,bestScore:before.score,playedScore:after.score,bestLine:before.pv,bestMove:before.pv?.[0]||null,opponentReply:after.pv?.[0]||null,classification:bookMove?{label:"book",symbol:"📖",title:"Recognised opening-book move",centipawnLoss:classified.centipawnLoss}:classified};
     results.push(row);onMove(row,i);
   }
   return results;
