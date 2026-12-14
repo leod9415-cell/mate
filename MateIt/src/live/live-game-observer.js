@@ -126,52 +126,63 @@
   }
 
   function stopSearch() {
+    const previous = searchToken;
     searchToken++;
-    if (engineReady && engine) engine.postMessage("stop");
+    if (engine && engineReady) {
+      try { engine.postMessage({ type: "cancel", id: previous }); } catch (_) {}
+    }
   }
   function startEngine() {
     if (engine || !practiceEnabled) return;
-    try {
-      engine = new Worker(chrome.runtime.getURL("engine/stockfish.js"));
-      engine.addEventListener("message", event => {
-        const line = String(event.data || "");
-        if (line === "uciok") {
-          engineReady = true;
-          setStatus("Stockfish ready · analysing practice position");
-          if (practiceEnabled && latestFen) analyse(latestFen);
-          return;
-        }
-        if (!practiceEnabled) return;
-        if (line.startsWith("info ")) {
-          const multipv = Number(line.match(/\bmultipv (\d+)/)?.[1] || 1);
-          const depth = Number(line.match(/\bdepth (\d+)/)?.[1] || 0);
-          const cp = Number(line.match(/\bscore cp (-?\d+)/)?.[1]);
-          const mate = Number(line.match(/\bscore mate (-?\d+)/)?.[1]);
-          const pv = line.match(/\bpv (.+)$/)?.[1]?.trim().split(/\s+/) || [];
-          const old=latestLines.find(item=>item.multipv===multipv);
-          const score=Number.isFinite(cp)?" "+(cp>=0?"+":"")+(cp/100).toFixed(2):Number.isFinite(mate)?" M"+mate:"";
-          const item={multipv,depth,pv,score};
-          if (old) latestLines[latestLines.indexOf(old)]=item; else latestLines.push(item);
-          latestLines.sort((a,b)=>a.multipv-b.multipv);
+    setStatus("Opening extension engine host…");
+    chrome.runtime.sendMessage({ type: "mateit-open-engine" }, response => {
+      if (!practiceEnabled) return;
+      if (chrome.runtime.lastError) {
+        setStatus("Could not open engine host: " + chrome.runtime.lastError.message);
+        return;
+      }
+      if (response?.error) {
+        setStatus("Could not open engine host: " + response.error);
+        return;
+      }
+      try {
+        engine = chrome.runtime.connect({ name: "mateit-engine" });
+        engine.onMessage.addListener(message => {
+          if (!practiceEnabled || !message || message.id !== searchToken) return;
+          if (message.error) {
+            setStatus("Stockfish failed: " + message.error);
+            return;
+          }
+          latestLines = message.bestMove
+            ? [{ multipv: 1, depth: 12, pv: [message.bestMove], score: message.score || "" }]
+            : [];
           renderLines();
-        }
-        if (line.startsWith("bestmove ")) setStatus("Analysis ready · "+latestLines.length+" candidate lines");
-      });
-      engine.addEventListener("error", event => setStatus("Stockfish failed: "+(event.message||"worker error")));
-      engine.postMessage("uci");
-    } catch (error) { setStatus("Could not start Stockfish: "+error.message); }
+          setStatus(latestLines.length ? "Analysis ready · best move found" : "No legal engine move returned.");
+        });
+        engine.onDisconnect.addListener(() => {
+          engine = null;
+          engineReady = false;
+          if (practiceEnabled) setStatus("Engine connection closed. Toggle practice analysis off and on to reconnect.");
+        });
+        engineReady = true;
+        setStatus("Stockfish connected · analysing practice position");
+        if (latestFen) analyse(latestFen);
+      } catch (error) {
+        engine = null;
+        engineReady = false;
+        setStatus("Could not connect to Stockfish: " + error.message);
+      }
+    });
   }
   function analyse(fen) {
     if (!practiceEnabled || !engineReady || !engine || !fen) return;
     stopSearch();
-    const token=searchToken;
-    latestLines=[];
+    const token = searchToken;
+    latestLines = [];
     $("#mateit-lines")?.replaceChildren();
-    $("#mateit-line-count").textContent="Searching…";
-    engine.postMessage("setoption name MultiPV value 3");
-    engine.postMessage("position fen "+fen);
-    engine.postMessage("go depth 12");
-    setStatus("Searching three candidate lines…");
+    $("#mateit-line-count").textContent = "Searching…";
+    engine.postMessage({ type: "search", id: token, fen, limit: { type: "depth", value: 12 } });
+    setStatus("Searching practice position…");
   }
   function renderLines() {
     const root=$("#mateit-lines");
@@ -185,7 +196,7 @@
       const sequence=line.pv.slice(0,8).join(" ");
       button.textContent=(index+1)+". "+(line.pv[0]||"—")+line.score;
       const detail=document.createElement("small");
-      detail.textContent="Depth "+line.depth+" · continuation: "+sequence;
+      detail.textContent="Best move: "+sequence+" · depth "+line.depth;
       button.appendChild(detail);
       button.addEventListener("click",()=>{
         $$(".mateit-line",root).forEach(el=>el.classList.remove("active"));
