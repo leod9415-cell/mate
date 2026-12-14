@@ -1,26 +1,30 @@
 # MateIt development notes
 
-## Current branch changes (1.5.0)
+## Current branch changes (1.5.1)
 
-- The extension popup is redesigned and opens the Analysis Studio.
-- The Analysis Studio starts the bundled local Stockfish worker through the UCI adapter.
-- Position analysis supports FEN input, selectable search depth and MultiPV (1, 3 or 5) candidate lines.
-- Candidate lines show evaluation/depth and can be copied.
-- PGN import displays a parsed SAN move list and player names; move tokens can be copied.
-- The Chess.com live observer remains a separate informational panel and does not provide engine advice in competitive human games.
+- Redesigned popup and Analysis Studio launcher.
+- Local Stockfish FEN analysis with selectable depth and MultiPV candidate lines.
+- FEN position preview rendered as an 8x8 board.
+- Candidate principal variations are rendered as individually clickable UCI move tokens; clicking copies a move and marks the selected line/ply.
+- The strongest principal variation's second move is surfaced as the engine's predicted reply to the first move.
+- PGN import currently extracts headers and SAN tokens for display.
+- Chess.com live observer remains informational and does not provide engine advice during competitive human games.
 
-## Important limitations
+## Still not implemented
 
-- PGN import currently parses and displays the move text; it does not replay SAN into legal board positions or automatically evaluate every ply.
-- Automatic brilliant-move detection, per-move classification, opening-book recognition and click-to-replay board variations are not yet integrated.
-- Candidate continuations are currently shown in UCI coordinate notation, not a graphical board.
-- Test the Stockfish worker in the target browser before treating this branch as a release.
+- Legal PGN replay from SAN into sequential FEN positions.
+- Automatic per-ply engine analysis and move classifications (best, excellent, good, inaccuracy, mistake, blunder).
+- Reliable brilliant-move detection. A brilliant label must not be inferred from centipawn loss alone; tactical/sacrifice evidence is required.
+- Opening-book recognition.
+- Click-through variation replay on a live-updating board. Current variation tokens are clickable for copying, not board replay.
+- Automatic opponent response after a selected move on a replayed board.
+- Browser runtime verification of Stockfish worker/WASM loading and Chess.com observer selectors.
 
 ## Analysis modules
 
-- src/analysis/uci-analysis.js: UCI adapter for the Stockfish Worker. Supports MultiPV.
-- src/analysis/move-classifier.js: configurable post-game move labels based on centipawn loss.
-  Brilliant labels require separate tactical evidence; centipawn loss alone is insufficient.
+- src/analysis/uci-analysis.js: UCI adapter for the Stockfish Worker with MultiPV.
+- src/analysis/move-classifier.js: configurable post-game labels; brilliant requires independent tactical evidence.
+- src/analysis/variation-explorer.js: FEN board preview and clickable PV token rendering.
 
 ## Performance principles
 
