@@ -48,25 +48,14 @@ function formatScore(score) {
 }
 function renderLines(lines) {
   latestLines = lines || [];
-  renderVariationLines(latestLines, $("lines"), (selection) => { $("selectedVariation").textContent = "Selected " + selection.move + " · line " + (selection.line+1) + " · ply " + (selection.ply+1) + " (click to copy)"; });
   if (!latestLines.length) return;
   const top = latestLines[0];
   $("eval").textContent = formatScore(top.score);
   $("depthOut").textContent = String(top.depth || "—");
   if (top.pv?.length) $("best").textContent = top.pv[0];
-  $("lines").replaceChildren();
-  latestLines.forEach((line, index) => {
-    const row = document.createElement("div");
-    row.className = "line";
-    const rank = document.createElement("span"); rank.className = "rank"; rank.textContent = "#" + (index + 1);
-    const main = document.createElement("main");
-    const pv = document.createElement("div"); pv.className = "pv"; pv.textContent = (line.pv || []).join(" ");
-    const depth = document.createElement("div"); depth.style.cssText = "color:#9aa99d;font-size:10px;margin-top:4px"; depth.textContent = "Depth " + line.depth;
-    main.append(pv, depth);
-    const score = document.createElement("span"); score.className = "score"; score.textContent = formatScore(line.score);
-    const copy = document.createElement("button"); copy.textContent = "Copy";
-    copy.addEventListener("click", () => navigator.clipboard?.writeText((line.pv || []).join(" ")));
-    row.append(rank, main, score, copy); $("lines").append(row);
+  $("reply").textContent = top.pv?.[1] || "—";
+  renderVariationLines(latestLines, $("lines"), (selection) => {
+    $("selectedVariation").textContent = "Selected " + selection.move + " · line " + (selection.line+1) + " · ply " + (selection.ply+1) + " (copied to clipboard)";
   });
 }
 $("analyse").addEventListener("click", () => {
@@ -74,6 +63,8 @@ $("analyse").addEventListener("click", () => {
   const fen = $("fen").value.trim();
   if (fen.split(/\s+/).length < 4) { setMessage("That FEN looks incomplete. Include at least the first four FEN fields."); return; }
   try {
+    renderFenBoard(fen, $("boardPreview"));
+    $("reply").textContent = "…";
     active = true; lastBest = "";
     $("best").textContent = "…"; $("eval").textContent = "…"; $("depthOut").textContent = "…";
     $("analyse").disabled = true; $("stop").disabled = false;
