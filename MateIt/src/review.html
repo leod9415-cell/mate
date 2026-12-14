@@ -28,11 +28,11 @@ label{display:block;color:var(--muted);font-size:11px;font-weight:700;letter-spa
 <label>Position preview</label><div id="boardPreview" class="board-preview">Board appears when a FEN is analysed.</div><label>Engine candidate lines · select a move to inspect the continuation</label><div id="lines"><div class="empty">Run an analysis to see Stockfish variations here.</div></div><div id="selectedVariation">Select a move in a candidate line to copy it.</div><div id="message">Starting local engine when you first analyse.</div>
 <div class="safe">Engine suggestions are intended for completed games, analysis boards and practice. Live competitive games remain observer-only.</div>
 </section>
-<section class="panel"><h2>Game import</h2><p class="hint">Load a PGN to inspect its move sequence. Position-by-position scoring will be added once PGN-to-board replay is connected.</p>
+<section class="panel"><h2>Game import</h2><p class="hint">Load a PGN, replay every legal move, and run a post-game Stockfish review with move classifications and opponent replies.</p>
 <label for="pgn">Paste PGN</label><textarea id="pgn" placeholder='[Event "Casual game"]&#10;1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 *'></textarea>
 <div class="row"><button class="btn secondary" id="loadPgn">Load move list</button><button class="btn secondary" id="clearPgn">Clear</button></div>
 <div class="metrics"><div class="metric"><b id="moveCount">0</b><span>Moves found</span></div><div class="metric"><b id="whiteName">—</b><span>White</span></div><div class="metric"><b id="blackName">—</b><span>Black</span></div></div>
-<label>Moves · click to copy SAN</label><div id="moves"><div class="empty">Your imported moves will appear here.</div></div>
+<label>Moves · click to jump to that position</label><div id="moves"><div class="empty">Your imported moves will appear here.</div></div>
 <div class="review-actions"><button id="reviewGame">Analyse every move</button><button id="prevMove" disabled>← Previous</button><button id="nextMove" disabled>Next →</button></div><div class="review-progress"><span id="reviewProgress"></span></div><div id="reviewStatus" class="review-note">Import a PGN, then analyse it to classify each move.</div><label>Move-by-move review · click a move to show its position</label><div id="reviewMoves"><div class="empty">No analysed moves yet.</div></div><div class="review-note">Brilliant is a conservative material-sacrifice heuristic, not a guaranteed human-style judgement. Opening recognition uses a small built-in line list.</div>
 </section></div></div>
 <script type="module" src="review.js"></script></body></html>
