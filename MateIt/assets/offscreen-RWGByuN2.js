@@ -8,6 +8,7 @@ chrome.runtime.onConnect.addListener((port) => {
   let startupTimer = null;
   let searchTimer = null;
   let lines = new Map();
+  let discardStoppedBestmove = false;
 
   const clearTimers = () => {
     clearTimeout(startupTimer);
@@ -19,7 +20,7 @@ chrome.runtime.onConnect.addListener((port) => {
   const stopActive = () => {
     clearTimeout(searchTimer);
     searchTimer = null;
-    if (worker && active) worker.postMessage("stop");
+    if (worker && active) { discardStoppedBestmove = true; worker.postMessage("stop"); }
     active = null;
   };
 
@@ -77,7 +78,10 @@ chrome.runtime.onConnect.addListener((port) => {
       }
       return;
     }
-    if (line.startsWith("bestmove ")) finish();
+    if (line.startsWith("bestmove ")) {
+      if (discardStoppedBestmove) { discardStoppedBestmove = false; return; }
+      finish();
+    }
   };
 
   const ensureWorker = () => {
