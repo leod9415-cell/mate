@@ -1,66 +1,83 @@
 (() => {
   "use strict";
-
-  // Enhance the existing MateIt panel; do not create a second panel.
-  const BOARD_SELECTORS = "wc-chess-board, chess-board";
-  const MOVE_LIST_SELECTORS = "wc-move-list, wc-simple-move-list, wc-vertical-move-list";
-  const MOVE_SELECTORS = "[data-node]";
-  const FALLBACK_MOVE_SELECTORS = ".node";
-  const PANEL_ID = "sf-panel";
-  const STYLE_ID = "mateit-live-style";
+  // Enhances the existing MateIt panel. Engine analysis is opt-in and intended
+  // for bot/practice/analysis positions only; it is off during ordinary live play.
+  const BOARD = "wc-chess-board, chess-board";
+  const LIST = "wc-move-list, wc-simple-move-list, wc-vertical-move-list";
+  const $ = (s, r=document) => r.querySelector(s);
+  const $$ = (s, r=document) => [...r.querySelectorAll(s)];
+  const panelId = "sf-panel";
+  let boardEl = null, latestFen = "", flipped = false, engine = null;
+  let engineReady = false, practiceEnabled = false, searchToken = 0;
+  let latestLines = [];
 
   const style = document.createElement("style");
-  style.id = STYLE_ID;
+  style.id = "mateit-live-style";
   style.textContent = `
-    #sf-panel .sf-mode-group, #sf-panel .sf-limit-wrap,
-    #sf-panel #sf-depth-in, #sf-panel #sf-time-in,
-    #sf-panel hr, #sf-panel #sf-eval-container,
-    #sf-panel #sf-best-display { display:none !important; }
-    #sf-panel #sf-content { padding-top:8px; }
-    #sf-panel .mateit-live-row { display:flex;justify-content:space-between;gap:10px;
-      margin:7px 0;color:#e5e7eb;font:12px/1.4 system-ui,sans-serif; }
-    #sf-panel .mateit-live-label {color:#9ca3af}
-    #sf-panel .mateit-live-value {font-weight:700;text-align:right}
-    .mateit-move-mark {display:inline-flex;align-items:center;justify-content:center;
-      margin-left:4px;min-width:14px;font-size:11px;line-height:1;vertical-align:middle;
-      border-radius:4px;color:#a7f3d0}
+    #sf-panel .sf-mode-group,#sf-panel .sf-limit-wrap,#sf-panel #sf-depth-in,
+    #sf-panel #sf-time-in,#sf-panel hr,#sf-panel #sf-eval-container,
+    #sf-panel #sf-best-display{display:none!important}
+    #sf-panel #sf-content{padding-top:8px}
+    #sf-panel .mateit-live-row{display:flex;justify-content:space-between;gap:10px;margin:7px 0;color:#e5e7eb;font:12px/1.4 system-ui,sans-serif}
+    #sf-panel .mateit-live-label{color:#9ca3af}
+    #sf-panel .mateit-live-value{font-weight:700;text-align:right}
+    #sf-panel .mateit-live-controls{display:flex;align-items:center;gap:8px;margin:10px 0;padding:8px;border:1px solid #374151;border-radius:8px;font:12px system-ui}
+    #sf-panel .mateit-live-controls input{accent-color:#a3e635}
+    #sf-panel .mateit-live-note{font:10px/1.4 system-ui;color:#9ca3af;margin:6px 0}
+    #sf-panel .mateit-lines{display:grid;gap:5px;margin-top:8px}
+    #sf-panel .mateit-line{display:block;width:100%;text-align:left;padding:7px;border:1px solid #374151;border-radius:6px;background:#111827;color:#e5e7eb;font:11px/1.4 system-ui;cursor:pointer}
+    #sf-panel .mateit-line.active{border-color:#a3e635;background:#1f2937}
+    #sf-panel .mateit-line small{display:block;color:#9ca3af;margin-top:2px}
+    .mateit-move-mark{display:inline-flex;align-items:center;justify-content:center;margin-left:4px;min-width:14px;font-size:11px;line-height:1;vertical-align:middle;border-radius:4px;color:#a7f3d0}
+    #mateit-engine-arrows{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;z-index:20!important;pointer-events:none!important;overflow:visible}
   `;
   (document.head || document.documentElement).appendChild(style);
 
-  const $ = (selector, root=document) => root.querySelector(selector);
-  const $$ = (selector, root=document) => [...root.querySelectorAll(selector)];
-
   function ensurePanel() {
-    const panel = document.getElementById(PANEL_ID);
+    const panel = document.getElementById(panelId);
     if (!panel) return null;
     const title = $("#sf-title", panel);
     if (title) title.textContent = "MATEIT · LIVE";
     const content = $("#sf-content", panel);
     if (!content) return null;
-    let live = $("#mateit-live-info", content);
-    if (!live) {
-      live = document.createElement("section");
-      live.id = "mateit-live-info";
-      live.innerHTML = `
+    let root = $("#mateit-live-info", content);
+    if (!root) {
+      root = document.createElement("section");
+      root.id = "mateit-live-info";
+      root.innerHTML = `
         <div class="mateit-live-row"><span class="mateit-live-label">Your colour</span><strong class="mateit-live-value" id="mateit-colour">Detecting…</strong></div>
         <div class="mateit-live-row"><span class="mateit-live-label">Moves played</span><strong class="mateit-live-value" id="mateit-count">0</strong></div>
         <div class="mateit-live-row"><span class="mateit-live-label">Last move</span><strong class="mateit-live-value" id="mateit-last">—</strong></div>
         <div class="mateit-live-row"><span class="mateit-live-label">To move</span><strong class="mateit-live-value" id="mateit-turn">—</strong></div>
         <div class="mateit-live-row"><span class="mateit-live-label">Clocks</span><strong class="mateit-live-value" id="mateit-clocks">—</strong></div>
-        <div class="mateit-live-row"><span class="mateit-live-label">Move markers</span><span class="mateit-live-value">× capture · + check · # mate · ♕ promotion</span></div>
-        <div class="mateit-live-row" style="color:#9ca3af;font-size:10px">Live board tracker · no engine move suggestions</div>`;
-      content.appendChild(live);
+        <div class="mateit-live-controls"><input id="mateit-practice-toggle" type="checkbox"><label for="mateit-practice-toggle">Practice / analysis arrows</label></div>
+        <div class="mateit-live-note" id="mateit-engine-status">Engine off. Enable only on bot, practice or analysis boards.</div>
+        <div class="mateit-live-row"><span class="mateit-live-label">Candidate lines</span><strong class="mateit-live-value" id="mateit-line-count">—</strong></div>
+        <div class="mateit-lines" id="mateit-lines"></div>
+        <div class="mateit-live-note">Arrows show engine candidate continuations, not certainty about an opponent's choices. Keep this mode off in competitive games against people.</div>`;
+      content.appendChild(root);
+      $("#mateit-practice-toggle", root).addEventListener("change", event => {
+        practiceEnabled = event.target.checked;
+        clearArrows();
+        if (!practiceEnabled) { stopSearch(); setStatus("Engine off."); $("#mateit-lines").replaceChildren(); return; }
+        setStatus("Starting Stockfish…");
+        startEngine();
+        if (latestFen) analyse(latestFen);
+      });
     }
-    return live;
+    return root;
   }
 
+  function setStatus(value) {
+    const el = $("#mateit-engine-status");
+    if (el) el.textContent = value;
+  }
   function sanFor(node) {
     const target = node.querySelector(".node-highlight-content") || node;
     const figurine = target.querySelector("[data-figurine]")?.getAttribute("data-figurine") || "";
     const raw = target.textContent.trim().replace(/\s+/g, " ");
     return (figurine && !raw.startsWith(figurine) ? figurine + raw : raw).replace(/[!?]+$/, "");
   }
-
   function markMove(node) {
     if (node.querySelector(":scope > .mateit-move-mark")) return;
     const san = sanFor(node);
@@ -71,64 +88,176 @@
     else if (san.includes("x")) { mark = "×"; description = "Capture"; }
     else if (/^O-O(-O)?/.test(san)) { mark = "↔"; description = "Castling"; }
     const badge = document.createElement("span");
-    badge.className = "mateit-move-mark";
-    badge.textContent = mark;
-    badge.title = description;
-    badge.setAttribute("aria-label", description);
+    badge.className = "mateit-move-mark"; badge.textContent = mark;
+    badge.title = description; badge.setAttribute("aria-label", description);
     node.appendChild(badge);
   }
 
+  function boardFen(board) {
+    const direct = board?.getAttribute("data-fen") || board?.getAttribute("fen");
+    if (direct && direct.split(/\s+/).length === 6) return direct;
+    if (!board) return "";
+    const pieces = new Map();
+    for (const piece of board.querySelectorAll(".piece")) {
+      const classes = [...piece.classList];
+      const squareClass = classes.find(c => /^square-[1-8]{2}$/.test(c));
+      const pieceClass = classes.find(c => /^[wb][pnbrqk]$/.test(c));
+      if (!squareClass || !pieceClass) continue;
+      const square = squareClass.slice(-2);
+      if (pieces.has(square)) return "";
+      const [file, rank] = square.split("").map(Number);
+      pieces.set(square, pieceClass[0] === "w" ? pieceClass[1].toUpperCase() : pieceClass[1]);
+    }
+    const ranks = [];
+    for (let rank=8; rank>=1; rank--) {
+      let row="", empty=0;
+      for (let file=1; file<=8; file++) {
+        const piece=pieces.get(String(file)+String(rank));
+        if (!piece) empty++;
+        else { if (empty) row+=empty, empty=0; row+=piece; }
+      }
+      if (empty) row+=empty;
+      ranks.push(row);
+    }
+    const placement=ranks.join("/");
+    if (!placement.includes("K") || !placement.includes("k")) return "";
+    const turn = board.getAttribute("data-turn") || "w";
+    return placement+" "+(turn==="b"?"b":"w")+" - - 0 1";
+  }
+
+  function stopSearch() {
+    searchToken++;
+    if (engineReady && engine) engine.postMessage("stop");
+  }
+  function startEngine() {
+    if (engine || !practiceEnabled) return;
+    try {
+      engine = new Worker(chrome.runtime.getURL("engine/stockfish.js"));
+      engine.addEventListener("message", event => {
+        const line = String(event.data || "");
+        if (line === "uciok") {
+          engineReady = true;
+          setStatus("Stockfish ready · analysing practice position");
+          if (practiceEnabled && latestFen) analyse(latestFen);
+          return;
+        }
+        if (!practiceEnabled) return;
+        if (line.startsWith("info ")) {
+          const multipv = Number(line.match(/\bmultipv (\d+)/)?.[1] || 1);
+          const depth = Number(line.match(/\bdepth (\d+)/)?.[1] || 0);
+          const cp = Number(line.match(/\bscore cp (-?\d+)/)?.[1]);
+          const mate = Number(line.match(/\bscore mate (-?\d+)/)?.[1]);
+          const pv = line.match(/\bpv (.+)$/)?.[1]?.trim().split(/\s+/) || [];
+          const old=latestLines.find(item=>item.multipv===multipv);
+          const score=Number.isFinite(cp)?" "+(cp>=0?"+":"")+(cp/100).toFixed(2):Number.isFinite(mate)?" M"+mate:"";
+          const item={multipv,depth,pv,score};
+          if (old) latestLines[latestLines.indexOf(old)]=item; else latestLines.push(item);
+          latestLines.sort((a,b)=>a.multipv-b.multipv);
+          renderLines();
+        }
+        if (line.startsWith("bestmove ")) setStatus("Analysis ready · "+latestLines.length+" candidate lines");
+      });
+      engine.addEventListener("error", event => setStatus("Stockfish failed: "+(event.message||"worker error")));
+      engine.postMessage("uci");
+    } catch (error) { setStatus("Could not start Stockfish: "+error.message); }
+  }
+  function analyse(fen) {
+    if (!practiceEnabled || !engineReady || !engine || !fen) return;
+    stopSearch();
+    const token=searchToken;
+    latestLines=[];
+    $("#mateit-lines")?.replaceChildren();
+    $("#mateit-line-count").textContent="Searching…";
+    engine.postMessage("setoption name MultiPV value 3");
+    engine.postMessage("position fen "+fen);
+    engine.postMessage("go depth 12");
+    setStatus("Searching three candidate lines…");
+  }
+  function renderLines() {
+    const root=$("#mateit-lines");
+    if (!root) return;
+    const current=latestLines.slice(0,3);
+    $("#mateit-line-count").textContent=String(current.length);
+    root.replaceChildren();
+    current.forEach((line,index)=>{
+      const button=document.createElement("button");
+      button.type="button"; button.className="mateit-line"+(index===0?" active":"");
+      const sequence=line.pv.slice(0,8).join(" ");
+      button.textContent=(index+1)+". "+(line.pv[0]||"—")+line.score;
+      const detail=document.createElement("small");
+      detail.textContent="Depth "+line.depth+" · continuation: "+sequence;
+      button.appendChild(detail);
+      button.addEventListener("click",()=>{
+        $$(".mateit-line",root).forEach(el=>el.classList.remove("active"));
+        button.classList.add("active");
+        drawArrows(line.pv.slice(0,5));
+      });
+      root.appendChild(button);
+    });
+    if (current[0]) drawArrows(current[0].pv.slice(0,5));
+  }
+
+  function squarePoint(square, isFlipped) {
+    const file=square.charCodeAt(0)-97, rank=Number(square[1])-1;
+    return isFlipped?{x:7-file,y:rank}:{x:file,y:7-rank};
+  }
+  function clearArrows() { $("#mateit-engine-arrows")?.remove(); }
+  function drawArrows(pv) {
+    if (!boardEl || !practiceEnabled) return;
+    clearArrows();
+    const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");
+    svg.id="mateit-engine-arrows"; svg.setAttribute("viewBox","0 0 8 8"); svg.setAttribute("preserveAspectRatio","none");
+    const defs=document.createElementNS("http://www.w3.org/2000/svg","defs");
+    const colors=["#86efac","#60a5fa","#fbbf24","#c4b5fd","#fb7185"];
+    colors.forEach((color,i)=>{
+      const marker=document.createElementNS("http://www.w3.org/2000/svg","marker");
+      marker.setAttribute("id","mateit-arrow-head-"+i);marker.setAttribute("markerWidth","3");marker.setAttribute("markerHeight","3");marker.setAttribute("refX","1.5");marker.setAttribute("refY","1.5");marker.setAttribute("orient","auto");
+      const head=document.createElementNS("http://www.w3.org/2000/svg","path");head.setAttribute("d","M0,0 L0,3 L3,1.5 z");head.setAttribute("fill",color);marker.appendChild(head);defs.appendChild(marker);
+    });
+    svg.appendChild(defs);
+    (pv||[]).forEach((move,i)=>{
+      if (!/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(move)) return;
+      const from=squarePoint(move.slice(0,2),flipped),to=squarePoint(move.slice(2,4),flipped);
+      const line=document.createElementNS("http://www.w3.org/2000/svg","line");
+      line.setAttribute("x1",from.x+.5);line.setAttribute("y1",from.y+.5);line.setAttribute("x2",to.x+.5);line.setAttribute("y2",to.y+.5);
+      line.setAttribute("stroke",colors[Math.min(i,4)]);line.setAttribute("stroke-width",i===0?".16":".11");line.setAttribute("opacity",i===0?".95":".62");line.setAttribute("stroke-linecap","round");line.setAttribute("marker-end","url(#mateit-arrow-head-"+Math.min(i,4)+")");svg.appendChild(line);
+    });
+    if (getComputedStyle(boardEl).position==="static") boardEl.style.position="relative";
+    boardEl.appendChild(svg);
+  }
+
   function read() {
-    const board = $(BOARD_SELECTORS);
-    const panel = ensurePanel();
-    if (!panel) return;
-    const lists = board ? $(MOVE_LIST_SELECTORS).filter(el =>
-      !el.hasAttribute("hidden") && el.getClientRects().length) : [];
-    const list = lists.find(el => board.id &&
-      el.getAttribute("board-id") === board.id) ||
-      (lists.length === 1 && !lists[0].hasAttribute("board-id") ? lists[0] : lists[0]);
-    const dataNodes = list ? $(MOVE_SELECTORS, list) : [];
-    const nodes = (dataNodes.length ? dataNodes : list ? $(FALLBACK_MOVE_SELECTORS, list) : [])
-      .filter(node => !node.closest(".variation-line"));
+    const board=$(BOARD), root=ensurePanel();
+    if (!root) return;
+    const listElements=board? $$(LIST).filter(el=>!el.hidden&&el.getClientRects().length):[];
+    const list=listElements.find(el=>board.id&&el.getAttribute("board-id")===board.id) ||
+      (listElements.length===1&&!listElements[0].hasAttribute("board-id")?listElements[0]:listElements[0]);
+    const all=list?$$("[data-node], .node",list):[];
+    const nodes=all.filter(node=>!node.closest(".variation-line"));
     nodes.forEach(markMove);
-
-    // Chess.com normally flips the board so the logged-in player's pieces
-    // are at the bottom. If orientation is unavailable, say unknown.
-    const flipped = board?.classList.contains("flipped");
-    const colour = !board ? "Waiting for board" :
-      flipped ? "Black (auto)" : "White (auto)";
-    const fen = board?.getAttribute("data-fen") || board?.getAttribute("fen") || "";
-    const turn = fen.split(/\s+/)[1];
-    const clockNodes = $$('[data-cy*="clock"], [class*="clock-component"], [class*="clock"]')
-      .filter(node => node.getClientRects().length);
-    const clockValues = [...new Set(clockNodes.map(node =>
-      node.textContent.trim().replace(/\s+/g, " "))
-      .filter(value => /^\d{1,2}:\d{2}(?:\.\d)?$/.test(value)))].slice(0,2);
-    const selected = nodes.find(node =>
-      node.matches(".selected, [aria-current='true']") ||
-      node.querySelector(".selected, [aria-current='true']"));
-    const last = selected ? sanFor(selected) : (nodes.length ? sanFor(nodes[nodes.length-1]) : "—");
-    const set = (id, value) => { const el = $("#"+id, panel); if (el) el.textContent = value; };
-    set("mateit-colour", colour);
-    set("mateit-count", String(nodes.length));
-    set("mateit-last", last);
-    set("mateit-turn", turn === "w" ? "White" : turn === "b" ? "Black" : "—");
-    set("mateit-clocks", clockValues.length ? clockValues.join(" · ") : "Not detected");
+    boardEl=board; flipped=!!board?.classList.contains("flipped");
+    const colour=!board?"Waiting for board":flipped?"Black (auto)":"White (auto)";
+    const fen=boardFen(board);
+    const turn=fen.split(/\s+/)[1];
+    const clocks=$$('[data-cy*="clock"],[class*="clock-component"],[class*="clock"]')
+      .filter(node=>node.getClientRects().length)
+      .map(node=>node.textContent.trim().replace(/\s+/g," "))
+      .filter(value=>/^\d{1,2}:\d{2}(?:\.\d)?$/.test(value));
+    const selected=nodes.find(node=>node.matches(".selected,[aria-current='true']")||node.querySelector(".selected,[aria-current='true']"));
+    const last=selected?sanFor(selected):nodes.length?sanFor(nodes[nodes.length-1]):"—";
+    const set=(id,value)=>{const el=$("#"+id,root);if(el)el.textContent=value;};
+    set("mateit-colour",colour);set("mateit-count",String(nodes.length));set("mateit-last",last);
+    set("mateit-turn",turn==="w"?"White":turn==="b"?"Black":"—");
+    set("mateit-clocks",clocks.slice(0,2).join(" · ")||"Not detected");
+    if (fen && fen!==latestFen) { latestFen=fen; if(practiceEnabled) analyse(fen); }
+    if (!fen && practiceEnabled) setStatus("Waiting for a readable board position…");
+    if (!practiceEnabled) clearArrows();
   }
 
-  let scheduled = false;
-  function schedule() {
-    if (scheduled) return;
-    scheduled = true;
-    requestAnimationFrame(() => { scheduled = false; read(); });
-  }
-  const observer = new MutationObserver(schedule);
-  observer.observe(document.documentElement, {
-    childList:true, subtree:true, characterData:true, attributes:true,
-    attributeFilter:["class","hidden","aria-current","data-fen","fen"]
-  });
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", schedule, {once:true});
-  } else schedule();
-  window.addEventListener("pagehide", () => observer.disconnect(), {once:true});
+  let scheduled=false;
+  function schedule(){if(scheduled)return;scheduled=true;requestAnimationFrame(()=>{scheduled=false;read();});}
+  const observer=new MutationObserver(schedule);
+  observer.observe(document.documentElement,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:["class","hidden","aria-current","data-fen","fen","data-turn"]});
+  if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",schedule,{once:true});else schedule();
+  window.addEventListener("pagehide",()=>{observer.disconnect();stopSearch();engine?.terminate();clearArrows();},{once:true});
 })();
