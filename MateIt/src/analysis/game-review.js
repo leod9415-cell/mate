@@ -54,14 +54,16 @@ export function classifyReviewedMove(move,beforeScore,afterScore) {
   const classification=classifyMove({centipawnLoss:loss,isForced:false,brilliantEvidence});
   return {...classification,centipawnLoss:loss,sacrifice};
 }
-export async function analyseReplay(replay,engine,{depth=10,onProgress=()=>{},onMove=()=>{}}={}) {
+export async function analyseReplay(replay,engine,{depth=10,onProgress=()=>{},onMove=()=>{},shouldCancel=()=>false}={}) {
   const results=[];
   for(let i=0;i<replay.history.length;i++){
+    if(shouldCancel())throw new Error("Review cancelled.");
     const move=replay.history[i];
     onProgress({current:i+1,total:replay.history.length,phase:"Best move"});
     const before=await analysePosition(engine,move.beforeFen,depth);
     onProgress({current:i+1,total:replay.history.length,phase:"Played move"});
     const after=await analysePosition(engine,move.afterFen,depth);
+    if(shouldCancel())throw new Error("Review cancelled.");
     const classified=classifyReviewedMove(move,before,after);
     const bookMove=move.ply<=replay.bookPlies;
     const row={...move,bestScore:before.score,playedScore:after.score,bestLine:before.pv,bestMove:before.pv?.[0]||null,opponentReply:after.pv?.[0]||null,classification:bookMove?{label:"book",symbol:"📖",title:"Recognised opening-book move",centipawnLoss:classified.centipawnLoss}:classified};
@@ -69,11 +71,14 @@ export async function analyseReplay(replay,engine,{depth=10,onProgress=()=>{},on
   }
   return results;
 }
+const POSITION_CACHE=new Map();
 function analysePosition(engine,fen,depth){
+  const cacheKey=depth+"|"+fen;
+  if(POSITION_CACHE.has(cacheKey))return Promise.resolve(POSITION_CACHE.get(cacheKey));
   return new Promise((resolve,reject)=>{
     let done=false;
     const off=engine.onUpdate(event=>{
-      if(event.type==="complete"&&!done){done=true;off();const line=(event.lines||[])[0];if(!line){reject(new Error("Engine returned no analysis line."));return;}resolve({score:line.score,pv:line.pv||[]});}
+      if(event.type==="complete"&&!done){done=true;off();const line=(event.lines||[])[0];if(!line){reject(new Error("Engine returned no analysis line."));return;}const result={score:line.score,pv:line.pv||[]};POSITION_CACHE.set(cacheKey,result);if(POSITION_CACHE.size>512)POSITION_CACHE.delete(POSITION_CACHE.keys().next().value);resolve(result);}
     });
     try{engine.analyseFen(fen,{depth,multiPV:1});}catch(error){off();reject(error);}
   });
