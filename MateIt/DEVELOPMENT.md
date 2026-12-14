@@ -1,33 +1,27 @@
 # MateIt development notes
 
-## Implemented in 1.6.1
+## Live Chess.com overlay (1.6.2)
 
-- Redesigned popup and Analysis Studio.
-- Local Stockfish FEN analysis with depth and MultiPV candidate lines.
-- FEN board preview and clickable principal-variation moves that apply the selected UCI move sequence to the board.
-- PGN replay backed by chess.js 0.13.4: validates legal SAN, respects PGN setup/FEN headers, reconstructs every position, and provides previous/next move navigation.
-- Dedicated local Stockfish worker for completed-game review. Each ply is scored before and after the played move; centipawn loss is calculated from the mover's perspective.
-- Per-move labels for best, excellent, good, inaccuracy, mistake and blunder, plus a conservative brilliant candidate heuristic for material sacrifices that preserve evaluation.
-- Per-move best alternative and strongest opponent reply are shown.
-- Small built-in opening-line recognition list. This is not a comprehensive opening-book database.
-- Review depth selection, progress reporting, stop control and an in-memory FEN/depth analysis cache.
-- Live Chess.com observer tracks board/move count/side to move, attempts to read visible clocks, and can copy the detected move log. It does not provide engine advice during competitive human games.
+The original on-board MateIt panel is the only live interface. It is converted to an observer panel:
+- The original Stockfish search loop is disabled for live games.
+- The existing panel is retitled **MATEIT · LIVE** and repurposed in place; no second floating panel or separate live window is created.
+- The panel detects board orientation from Chess.com's `flipped` class and reports the player's colour automatically.
+- It tracks the visible move list, move count, last move, side to move when a board FEN is exposed, and visible clocks when the site exposes them.
+- Move-list entries receive compact semantic markers: capture (×), check (+), checkmate (♚), promotion (♕), castling (↔), or ordinary move (•).
+- The move list uses Chess.com's board association when available and falls back to its visible move-list component.
+- Mutation observers refresh the panel and markers as the game updates.
 
-## Limitations / test status
+## Live-play boundary
 
-- The brilliant label is a heuristic candidate, not a definitive tactical judgement. It needs human review and further tactical evidence.
-- Opening recognition only covers a small local list of common lines; unknown openings are not book-labelled.
-- Game review performs two sequential Stockfish searches per ply. Caching helps repeated positions, but long games can still take time.
-- Variation moves can be applied to the board, but a full branching variation tree with clickable alternate replies is not implemented.
-- Clock detection and move-list selectors depend on Chess.com DOM markup and require live browser testing.
-- Stockfish worker/WASM runtime still requires browser testing.
-- Live competitive human games remain observer-only. Engine recommendations are for completed games, analysis positions and practice.
+The live overlay is informational only. It does not calculate or display engine best moves, predicted opponent moves, recommended continuations, or premove advice during human competitive games. Move markers describe the moves that have already happened; they are not move-quality classifications.
 
-## Source modules
+## Analysis Studio
 
-- src/vendor/chess.js: chess.js 0.13.4 legal move / PGN parser; copyright and license are retained in the source header.
-- src/analysis/game-review.js: PGN replay, per-ply scoring, opponent reply, opening prefix and classification.
-- src/analysis/move-classifier.js: centipawn-loss labels and conservative brilliant heuristic.
-- src/analysis/uci-analysis.js: UCI worker adapter.
-- src/analysis/variation-explorer.js: FEN board and PV rendering.
-- src/live/live-game-observer.js: informational Chess.com observer.
+The separate Analysis Studio and its PGN review modules remain in the repository from earlier development. They are not part of the live overlay workflow. This update does not add an after-game review feature.
+
+## Validation status
+
+- JavaScript syntax and manifest JSON are checked before committing.
+- Browser integration still requires testing on Chess.com because selectors, board orientation classes, move-list markup, and clock markup can change.
+- If Chess.com changes its DOM, colour or move detection may show as unavailable until selectors are updated.
+- The extension should be reloaded from `chrome://extensions` after downloading the updated branch.
