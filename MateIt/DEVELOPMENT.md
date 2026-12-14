@@ -1,37 +1,29 @@
 # MateIt development notes
 
-## Current branch changes (1.5.1)
+## Implemented in 1.6.0
 
-- Redesigned popup and Analysis Studio launcher.
-- Local Stockfish FEN analysis with selectable depth and MultiPV candidate lines.
-- FEN position preview rendered as an 8x8 board.
-- Candidate principal variations are rendered as individually clickable UCI move tokens; clicking copies a move and marks the selected line/ply.
-- The strongest principal variation's second move is surfaced as the engine's predicted reply to the first move.
-- PGN import currently extracts headers and SAN tokens for display.
-- Chess.com live observer remains informational and does not provide engine advice during competitive human games.
+- Redesigned popup and Analysis Studio.
+- Local Stockfish FEN analysis with depth and MultiPV candidate lines.
+- FEN board preview and clickable principal-variation moves that apply the selected UCI move sequence to the board.
+- PGN replay backed by chess.js 0.13.4: validates legal SAN, respects PGN setup/FEN headers, reconstructs every position, and provides previous/next move navigation.
+- Dedicated local Stockfish worker for completed-game review. Each ply is scored at the position before the played move and after it; centipawn loss is calculated from the mover's perspective.
+- Per-move labels for best, excellent, good, inaccuracy, mistake and blunder, plus a conservative brilliant candidate heuristic when a material sacrifice preserves the evaluation.
+- Small built-in opening-line recognition for common opening sequences. This is not a comprehensive or maintained opening-book database.
+- Informational Chess.com live observer; no engine advice during competitive human games.
 
-## Still not implemented
+## Important limitations
 
-- Legal PGN replay from SAN into sequential FEN positions.
-- Automatic per-ply engine analysis and move classifications (best, excellent, good, inaccuracy, mistake, blunder).
-- Reliable brilliant-move detection. A brilliant label must not be inferred from centipawn loss alone; tactical/sacrifice evidence is required.
-- Opening-book recognition.
-- Click-through variation replay on a live-updating board. Current variation tokens are clickable for copying, not board replay.
-- Automatic opponent response after a selected move on a replayed board.
-- Browser runtime verification of Stockfish worker/WASM loading and Chess.com observer selectors.
+- The brilliant label is a heuristic candidate, not a definitive tactical judgement. It needs human review and further tactical evidence.
+- Opening recognition only covers a small local list of common lines; unknown openings are not book-labelled.
+- Per-ply review currently runs two sequential Stockfish searches at depth 10 per move. Long games may take time; cancellation, caching and adaptive depth are future performance work.
+- Variation moves can be applied to the board, but a full branching variation tree with clickable alternate replies is not yet implemented.
+- The engine worker/WASM and live Chess.com DOM selectors still require browser runtime testing.
+- Live competitive human games remain observer-only. Engine recommendations are for completed games, analysis positions and practice.
 
-## Analysis modules
+## Source modules
 
-- src/analysis/uci-analysis.js: UCI adapter for the Stockfish Worker with MultiPV.
-- src/analysis/move-classifier.js: configurable post-game labels; brilliant requires independent tactical evidence.
-- src/analysis/variation-explorer.js: FEN board preview and clickable PV token rendering.
-
-## Performance principles
-
-- Reuse one worker rather than spawning one per ply.
-- Cancel stale searches when the selected position changes.
-- Cache analysis by FEN and engine settings.
-- Use shallow MultiPV for quick previews, then deepen selected positions.
-- Keep engine work off the UI thread.
-
-Engine analysis is intended for completed games, analysis positions and practice, not live competitive human games.
+- src/vendor/chess.js: chess.js 0.13.4 legal move / PGN parser (license retained in source header).
+- src/analysis/game-review.js: PGN replay, per-ply scoring and classification.
+- src/analysis/move-classifier.js: centipawn-loss labels and conservative brilliant heuristic.
+- src/analysis/uci-analysis.js: UCI worker adapter.
+- src/analysis/variation-explorer.js: FEN board and PV rendering.
