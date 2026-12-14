@@ -153,9 +153,7 @@
             setStatus("Stockfish failed: " + message.error);
             return;
           }
-          latestLines = message.bestMove
-            ? [{ multipv: 1, depth: 12, pv: [message.bestMove], score: message.score || "" }]
-            : [];
+          latestLines = Array.isArray(message.lines) ? message.lines : [];
           renderLines();
           setStatus(latestLines.length ? "Analysis ready · best move found" : "No legal engine move returned.");
         });
@@ -181,7 +179,7 @@
     latestLines = [];
     $("#mateit-lines")?.replaceChildren();
     $("#mateit-line-count").textContent = "Searching…";
-    engine.postMessage({ type: "search", id: token, fen, limit: { type: "depth", value: 12 } });
+    engine.postMessage({ type: "search", id: token, fen, limit: { type: "time", value: 550 } });
     setStatus("Searching practice position…");
   }
   function renderLines() {
@@ -196,7 +194,7 @@
       const sequence=line.pv.slice(0,8).join(" ");
       button.textContent=(index+1)+". "+(line.pv[0]||"—")+line.score;
       const detail=document.createElement("small");
-      detail.textContent="Best move: "+sequence+" · depth "+line.depth;
+      detail.textContent="Line: "+sequence+" · "+(line.score||"eval pending");
       button.appendChild(detail);
       button.addEventListener("click",()=>{
         $$(".mateit-line",root).forEach(el=>el.classList.remove("active"));
@@ -205,7 +203,48 @@
       });
       root.appendChild(button);
     });
-    if (current[0]) drawArrows(current[0].pv.slice(0,5));
+    if (current.length) drawCandidateArrows(current);
+  }
+
+  function drawCandidateArrows(lines) {
+    if (!boardEl || !practiceEnabled) return;
+    clearArrows();
+    const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");
+    svg.id="mateit-engine-arrows"; svg.setAttribute("viewBox","0 0 8 8"); svg.setAttribute("preserveAspectRatio","none");
+    const defs=document.createElementNS("http://www.w3.org/2000/svg","defs");
+    const colors=["#86efac","#60a5fa","#fbbf24"];
+    colors.forEach((color,i)=>{
+      const marker=document.createElementNS("http://www.w3.org/2000/svg","marker");
+      marker.setAttribute("id","mateit-candidate-head-"+i);marker.setAttribute("markerWidth","3");marker.setAttribute("markerHeight","3");marker.setAttribute("refX","1.5");marker.setAttribute("refY","1.5");marker.setAttribute("orient","auto");
+      const head=document.createElementNS("http://www.w3.org/2000/svg","path");head.setAttribute("d","M0,0 L0,3 L3,1.5 z");head.setAttribute("fill",color);marker.appendChild(head);defs.appendChild(marker);
+    });
+    svg.appendChild(defs);
+    lines.slice(0,3).forEach((candidate,i)=>{
+      const move=candidate.pv?.[0]||"";
+      if (!/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(move)) return;
+      const from=squarePoint(move.slice(0,2),flipped),to=squarePoint(move.slice(2,4),flipped);
+      const line=document.createElementNS("http://www.w3.org/2000/svg","line");
+      line.setAttribute("x1",from.x+.5);line.setAttribute("y1",from.y+.5);line.setAttribute("x2",to.x+.5);line.setAttribute("y2",to.y+.5);
+      line.setAttribute("stroke",colors[i]);line.setAttribute("stroke-width",i===0?".17":".13");line.setAttribute("opacity",i===0?".98":".82");line.setAttribute("stroke-linecap","round");line.setAttribute("marker-end","url(#mateit-candidate-head-"+i+")");svg.appendChild(line);
+    });
+    if (getComputedStyle(boardEl).position==="static") boardEl.style.position="relative";
+    boardEl.appendChild(svg);
+  }
+
+  function playerColour(board) {
+    if (!board) return "Waiting for board";
+    const elements=[board,board.parentElement,board.parentElement?.parentElement].filter(Boolean);
+    for (const el of elements) {
+      for (const attr of ["data-player-color","data-color","orientation","data-orientation","player-color"]) {
+        const value=(el.getAttribute(attr)||"").toLowerCase();
+        if (value==="white"||value==="w") return "White (auto)";
+        if (value==="black"||value==="b") return "Black (auto)";
+      }
+    }
+    const classes=elements.flatMap(el=>[...el.classList].map(value=>value.toLowerCase()));
+    if (classes.some(value=>/^(orientation-black|black-bottom|flipped-black|player-black)$/.test(value))) return "Black (auto)";
+    if (classes.some(value=>/^(orientation-white|white-bottom|flipped-white|player-white)$/.test(value))) return "White (auto)";
+    return classes.includes("flipped") ? "Black (auto)" : "White (auto)";
   }
 
   function squarePoint(square, isFlipped) {
@@ -247,7 +286,7 @@
     const nodes=all.filter(node=>!node.closest(".variation-line"));
     nodes.forEach(markMove);
     boardEl=board; flipped=!!board?.classList.contains("flipped");
-    const colour=!board?"Waiting for board":flipped?"Black (auto)":"White (auto)";
+    const colour=playerColour(board);
     const fen=boardFen(board);
     const turn=fen.split(/\s+/)[1];
     const clocks=$$('[data-cy*="clock"],[class*="clock-component"],[class*="clock"]')
@@ -265,8 +304,8 @@
     if (!practiceEnabled) clearArrows();
   }
 
-  let scheduled=false;
-  function schedule(){if(scheduled)return;scheduled=true;requestAnimationFrame(()=>{scheduled=false;read();});}
+  let scheduled=false, refreshTimer=0;
+  function schedule(){if(scheduled)return;scheduled=true;requestAnimationFrame(()=>{scheduled=false;clearTimeout(refreshTimer);refreshTimer=setTimeout(read,90);});}
   const observer=new MutationObserver(schedule);
   observer.observe(document.documentElement,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:["class","hidden","aria-current","data-fen","fen","data-turn"]});
   if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",schedule,{once:true});else schedule();
