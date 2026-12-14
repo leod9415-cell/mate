@@ -56,11 +56,10 @@
         <div class="mateit-live-row"><span class="mateit-live-label">To move</span><strong class="mateit-live-value" id="mateit-turn">—</strong></div>
         <div class="mateit-live-row"><span class="mateit-live-label">Clocks</span><strong class="mateit-live-value" id="mateit-clocks">—</strong></div>
         <div class="mateit-live-controls"><input id="mateit-practice-toggle" type="checkbox"><label for="mateit-practice-toggle">Aggressive practice analysis</label></div>
-        <div class="mateit-live-controls"><input id="mateit-brilliant-toggle" type="checkbox" checked><label for="mateit-brilliant-toggle">Brilliant Hunter (experimental)</label></div>
         <div class="mateit-live-note" id="mateit-engine-status">Engine off. Enable only on bot, practice or analysis boards.</div>
         <div class="mateit-live-row"><span class="mateit-live-label">Aggressive line</span><strong class="mateit-live-value" id="mateit-line-count">—</strong></div>
         <div class="mateit-lines" id="mateit-lines"></div>
-        <div class="mateit-live-note">Brilliant Hunter scans up to five engine lines and flags exchange-sacrifice candidates that stay close to the best evaluation. Experimental: it can miss quiet sacrifices and does not reproduce Chess.com's Brilliant classifier. Arrows show the strongest line, not a prediction of a human opponent. Practice, bot and analysis boards only.</div>`;
+        <div class="mateit-live-note">Brilliant Hunter is built into Aggressive Analysis: it scans up to five engine lines and flags qualifying exchange-sacrifice candidates close to the best evaluation. Experimental: quiet sacrifices may be missed, and this is not Chess.com's proprietary Brilliant classifier. Arrows show the strongest line, not a prediction of a human opponent. Practice, bot and analysis boards only.</div>`;
       content.appendChild(root);
       const practiceToggle = $("#mateit-practice-toggle", root);
       const lichessAllowed = !location.hostname.endsWith("lichess.org") || /\/(analysis|study|practice|training|editor)(\/|$)/.test(location.pathname) || /bot/i.test(location.pathname);
@@ -242,7 +241,7 @@
     return (match[1]==="-"?-1:1)*Number(match[2]);
   }
   function sacrificeCandidate(line, bestScore) {
-    if (!$("#mateit-brilliant-toggle")?.checked || !line?.pv?.length) return false;
+    if (!line?.pv?.length) return false;
     const move=line.pv[0];
     if (!/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(move)) return false;
     const fen=latestFen.split(/\s+/)[0];
