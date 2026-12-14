@@ -7,7 +7,7 @@
   const $ = (s, r=document) => r.querySelector(s);
   const $$ = (s, r=document) => [...r.querySelectorAll(s)];
   const panelId = "sf-panel";
-  let boardEl = null, latestFen = "", flipped = false, engine = null;
+  let boardEl = null, latestFen = "", flipped = false, engine = null, analysisTimer = 0;
   let engineReady = false, practiceEnabled = false, searchToken = 0;
   let latestLines = [];
 
@@ -59,7 +59,7 @@
       $("#mateit-practice-toggle", root).addEventListener("change", event => {
         practiceEnabled = event.target.checked;
         clearArrows();
-        if (!practiceEnabled) { stopSearch(); setStatus("Engine off."); $("#mateit-lines").replaceChildren(); return; }
+        if (!practiceEnabled) { clearTimeout(analysisTimer); stopSearch(); setStatus("Engine off."); $("#mateit-lines").replaceChildren(); return; }
         setStatus("Starting Stockfish…");
         startEngine();
         if (latestFen) analyse(latestFen);
@@ -179,7 +179,7 @@
     latestLines = [];
     $("#mateit-lines")?.replaceChildren();
     $("#mateit-line-count").textContent = "Searching…";
-    engine.postMessage({ type: "search", id: token, fen, limit: { type: "time", value: 550 } });
+    engine.postMessage({ type: "search", id: token, fen, limit: { type: "time", value: 400 } });
     setStatus("Searching practice position…");
   }
   function renderLines() {
@@ -285,8 +285,10 @@
     const all=list?$$("[data-node], .node",list):[];
     const nodes=all.filter(node=>!node.closest(".variation-line"));
     nodes.forEach(markMove);
-    boardEl=board; flipped=!!board?.classList.contains("flipped");
+    const boardChanged = board !== boardEl;
+    if (boardChanged) { boardEl = board; latestFen = ""; clearArrows(); }
     const colour=playerColour(board);
+    flipped = colour.startsWith("Black");
     const fen=boardFen(board);
     const turn=fen.split(/\s+/)[1];
     const clocks=$$('[data-cy*="clock"],[class*="clock-component"],[class*="clock"]')
@@ -299,7 +301,7 @@
     set("mateit-colour",colour);set("mateit-count",String(nodes.length));set("mateit-last",last);
     set("mateit-turn",turn==="w"?"White":turn==="b"?"Black":"—");
     set("mateit-clocks",clocks.slice(0,2).join(" · ")||"Not detected");
-    if (fen && fen!==latestFen) { latestFen=fen; if(practiceEnabled) analyse(fen); }
+    if (fen && fen!==latestFen) { latestFen=fen; if (practiceEnabled) { clearTimeout(analysisTimer); analysisTimer=setTimeout(() => { const stableFen=boardFen(boardEl); if (practiceEnabled && stableFen && stableFen===latestFen) analyse(stableFen); },260); } }
     if (!fen && practiceEnabled) setStatus("Waiting for a readable board position…");
     if (!practiceEnabled) clearArrows();
   }
@@ -309,5 +311,5 @@
   const observer=new MutationObserver(schedule);
   observer.observe(document.documentElement,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:["class","hidden","aria-current","data-fen","fen","data-turn"]});
   if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",schedule,{once:true});else schedule();
-  window.addEventListener("pagehide",()=>{observer.disconnect();stopSearch();engine?.terminate();clearArrows();},{once:true});
+  window.addEventListener("pagehide",()=>{observer.disconnect();clearTimeout(analysisTimer);stopSearch();engine?.disconnect();clearArrows();},{once:true});
 })();
