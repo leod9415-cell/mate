@@ -18,7 +18,7 @@
     <style>
       :host { all: initial; }
       .card {
-        width: 230px; color: #f4f4f5; background: #17191f;
+        width: 270px; color: #f4f4f5; background: #17191f;
         border: 1px solid #383d49; border-radius: 12px;
         box-shadow: 0 8px 28px #0008; font: 12px/1.45 system-ui,sans-serif;
         overflow: hidden;
@@ -33,6 +33,7 @@
       .label { color:#9ca3af; }
       .value { color:#fff; text-align:right; overflow-wrap:anywhere; }
       .muted { color:#9ca3af; font-size:11px; }
+      .actions { display:flex; gap:7px; } .actions button { font-size:11px; background:#303642; border:1px solid #48505e; border-radius:7px; padding:6px 8px; }
       .hidden main { display:none; }
     </style>
     <section class="card">
@@ -42,6 +43,8 @@
         <div class="row"><span class="label">Moves</span><strong class="value" id="count">—</strong></div>
         <div class="row"><span class="label">Current move</span><strong class="value" id="move">—</strong></div>
         <div class="row"><span class="label">Side to move</span><strong class="value" id="turn">—</strong></div>
+        <div class="row"><span class="label">Clocks</span><strong class="value" id="clocks">—</strong></div>
+        <div class="actions"><button id="copyLog" type="button">Copy move log</button></div>
         <div class="muted" id="status">Waiting for a Chess.com board.</div>
       </main>
     </section>`;
@@ -55,6 +58,11 @@
   const set = (id, value) => {
     shadow.getElementById(id).textContent = value;
   };
+  let latestMoveLog = "";
+  shadow.getElementById("copyLog").addEventListener("click", async () => {
+    try { await navigator.clipboard.writeText(latestMoveLog || "No moves detected yet."); set("status", "Move log copied. Observer only; no engine advice."); }
+    catch (_) { set("status", "Clipboard unavailable in this browser context."); }
+  });
 
   function readGame() {
     const board = document.querySelector(BOARD_SELECTORS);
@@ -67,7 +75,7 @@
     if (!board) {
       return {
         found: false, count: 0, move: "—", turn: "—",
-        status: "Waiting for a Chess.com board."
+        status: "Waiting for a Chess.com board.", clocks: "—", moveLog: ""
       };
     }
 
@@ -92,6 +100,10 @@
           .textContent.trim().replace(/[!?]+$/, "")
       : "Waiting for first move";
 
+    const clockNodes = [...document.querySelectorAll('[data-cy*="clock"], [class*="clock-component"], [class*="clock"]')].filter(node => node.getClientRects().length);
+    const clockValues = [...new Set(clockNodes.map(node => node.textContent.trim().replace(/\s+/g, " ")).filter(text => /^\d{1,2}:\d{2}(?:\.\d)?$/.test(text)))].slice(0, 2);
+    const clocks = clockValues.length ? clockValues.join(" · ") : "Not detected";
+    const moveLog = nodes.map(node => (node.querySelector(".node-highlight-content") || node).textContent.trim().replace(/\s+/g, " ")).filter(Boolean).join(" ");
     const resultText = list?.textContent || "";
     const result = resultText.match(/1-0|0-1|1\/2-1\/2/);
     const status = result
@@ -102,7 +114,7 @@
       found: true,
       count: activeIndex >= 0 ? activeIndex + 1 : nodes.length,
       move: current || "—",
-      turn,
+      turn, clocks, moveLog,
       status
     };
   }
@@ -115,6 +127,8 @@
     set("count", String(game.count));
     set("move", game.move);
     set("turn", game.turn);
+    set("clocks", game.clocks || "—");
+    latestMoveLog = game.moveLog || "";
     set("status", game.status);
   }
 
