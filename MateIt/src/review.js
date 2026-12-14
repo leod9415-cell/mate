@@ -6,7 +6,7 @@ import { Chess } from "./vendor/chess.js";
 const $ = id => document.getElementById(id);
 const status=$("engineStatus");
 let engine=null, ready=false, active=false, latestLines=[];
-let replay=null, reviewed=[], selectedPly=0, reviewEngine=null, reviewReady=false, reviewRunning=false;
+let replay=null, reviewed=[], selectedPly=0, reviewEngine=null, reviewReady=false, reviewRunning=false, reviewCancelRequested=false;
 function setMessage(message){$("message").textContent=message;}
 function startEngine(){
   if(engine)return;
@@ -92,16 +92,17 @@ function renderReviewRows(rows){
 $("reviewGame").addEventListener("click",async()=>{
   if(!replay||!replay.history.length){$("reviewStatus").textContent="Import a legal PGN first.";return;}
   if(reviewRunning)return;
-  reviewRunning=true;$("reviewGame").disabled=true;$("reviewStatus").textContent="Starting dedicated review engine…";
+  reviewRunning=true;reviewCancelRequested=false;$("reviewGame").disabled=true;$("stopReview").disabled=false;$("reviewStatus").textContent="Starting dedicated review engine…";
   try{
     const worker=await getReviewEngine();
     const partialRows=[];
-    reviewed=await analyseReplay(replay,worker,{depth:10,
-      onProgress:p=>{$("reviewStatus").textContent="Analysing ply "+p.current+" / "+p.total+" · "+p.phase+" (depth 10)";$("reviewProgress").style.width=(((p.current-1+(p.phase==="Played move"?0.5:0))/p.total)*100)+"%";},
+    reviewed=await analyseReplay(replay,worker,{depth:Number($("reviewDepth").value),shouldCancel:()=>reviewCancelRequested,
+      onProgress:p=>{$("reviewStatus").textContent="Analysing ply "+p.current+" / "+p.total+" · "+p.phase+" (depth "+$("reviewDepth").value+")";$("reviewProgress").style.width=(((p.current-1+(p.phase==="Played move"?0.5:0))/p.total)*100)+"%";},
       onMove:(row,index)=>{partialRows.push(row);renderReviewRows(partialRows);}
     });
     renderReviewRows(reviewed);$("reviewProgress").style.width="100%";$("reviewStatus").textContent="Review complete · "+reviewed.length+" moves scored. Select any move to inspect its resulting position.";
-  }catch(error){$("reviewStatus").textContent="Review stopped: "+error.message;}
-  finally{reviewRunning=false;$("reviewGame").disabled=false;}
+  }catch(error){$("reviewStatus").textContent=reviewCancelRequested?"Review cancelled.":("Review stopped: "+error.message);}
+  finally{reviewRunning=false;$("reviewGame").disabled=false;$("stopReview").disabled=true;}
 });
 startEngine();
+$("stopReview").addEventListener("click",()=>{if(reviewRunning){reviewCancelRequested=true;$("reviewStatus").textContent="Stopping after the current engine search…";reviewEngine?.stop();}});
