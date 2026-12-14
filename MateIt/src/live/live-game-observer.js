@@ -2,8 +2,8 @@
   "use strict";
   // Enhances the existing MateIt panel. Engine analysis is opt-in and intended
   // for bot/practice/analysis positions only; it is off during ordinary live play.
-  const BOARD = "wc-chess-board, chess-board";
-  const LIST = "wc-move-list, wc-simple-move-list, wc-vertical-move-list";
+  const BOARD = "wc-chess-board, chess-board, cg-board";
+  const LIST = "wc-move-list, wc-simple-move-list, wc-vertical-move-list, .moves, .analyse__moves";
   const $ = (s, r=document) => r.querySelector(s);
   const $$ = (s, r=document) => [...r.querySelectorAll(s)];
   const panelId = "sf-panel";
@@ -36,8 +36,13 @@
   function ensurePanel() {
     const panel = document.getElementById(panelId);
     if (!panel) return null;
+    const lichess = location.hostname === "lichess.org" || location.hostname.endsWith(".lichess.org");
     const title = $("#sf-title", panel);
-    if (title) title.textContent = "MATEIT · LIVE";
+    if (title) title.textContent = lichess ? "MATEIT · LICHESS" : "MATEIT · LIVE";
+    if (lichess) {
+      panel.hidden = false;
+      Object.assign(panel.style, { position:"fixed", top:"76px", right:"14px", left:"auto", zIndex:"999999", width:"280px", maxHeight:"75vh", overflowY:"auto", background:"#111827", color:"#f9fafb", border:"1px solid #374151", borderRadius:"10px", boxShadow:"0 8px 28px #0008" });
+    }
     const content = $("#sf-content", panel);
     if (!content) return null;
     let root = $("#mateit-live-info", content);
@@ -57,7 +62,15 @@
         <div class="mateit-lines" id="mateit-lines"></div>
         <div class="mateit-live-note">Brilliant Hunter scans up to five engine lines and flags exchange-sacrifice candidates that stay close to the best evaluation. Experimental: it can miss quiet sacrifices and does not reproduce Chess.com's Brilliant classifier. Arrows show the strongest line, not a prediction of a human opponent. Practice, bot and analysis boards only.</div>`;
       content.appendChild(root);
-      $("#mateit-practice-toggle", root).addEventListener("change", event => {
+      const practiceToggle = $("#mateit-practice-toggle", root);
+      const lichessAllowed = !location.hostname.endsWith("lichess.org") || /\/(analysis|study|practice|training|editor)(\/|$)/.test(location.pathname) || /bot/i.test(location.pathname);
+      if (!lichessAllowed) {
+        practiceToggle.disabled = true;
+        practiceToggle.title = "Engine analysis is available on Lichess analysis, study, practice and bot pages only.";
+        $("#mateit-engine-status").textContent = "Lichess live games are tracking-only. Open Analysis or Practice to use Stockfish.";
+      }
+      practiceToggle.addEventListener("change", event => {
+        if (!lichessAllowed && event.target.checked) { event.target.checked = false; return; }
         practiceEnabled = event.target.checked;
         clearArrows();
         if (!practiceEnabled) { clearTimeout(analysisTimer); stopSearch(); setStatus("Engine off."); $("#mateit-lines").replaceChildren(); return; }
@@ -98,6 +111,42 @@
     const direct = board?.getAttribute("data-fen") || board?.getAttribute("fen");
     if (direct && direct.split(/\s+/).length === 6) return direct;
     if (!board) return "";
+    if (board.matches("cg-board")) {
+      const wrap = board.closest(".cg-wrap") || board.parentElement;
+      const blackBottom = !!wrap?.classList.contains("orientation-black");
+      const pieces = new Map();
+      for (const piece of board.querySelectorAll(".piece")) {
+        const classes = [...piece.classList];
+        const colour = classes.includes("white") ? "w" : classes.includes("black") ? "b" : "";
+        const type = ["pawn","knight","bishop","rook","queen","king"].find(name => classes.includes(name));
+        if (!colour || !type) continue;
+        const transform = piece.style.transform || getComputedStyle(piece).transform;
+        const percent = transform.match(/translate(?:3d)?\(\s*(-?[\d.]+)%\s*,\s*(-?[\d.]+)%/);
+        let file, rank;
+        if (percent) {
+          file = Math.round(Number(percent[1]) / 100);
+          rank = 8 - Math.round(Number(percent[2]) / 100);
+        } else {
+          const br = board.getBoundingClientRect(), pr = piece.getBoundingClientRect();
+          if (!br.width || !br.height) continue;
+          file = Math.floor((pr.left + pr.width/2 - br.left) / br.width * 8);
+          rank = 8 - Math.floor((pr.top + pr.height/2 - br.top) / br.height * 8);
+        }
+        if (blackBottom) { file = 7-file; rank = 9-rank; }
+        if (file<0||file>7||rank<1||rank>8) continue;
+        const square = "abcdefgh"[file]+rank;
+        const symbol = ({pawn:"p",knight:"n",bishop:"b",rook:"r",queen:"q",king:"k"})[type];
+        pieces.set(square,colour==="w"?symbol.toUpperCase():symbol);
+      }
+      const ranks=[];
+      for(let rank=8;rank>=1;rank--){let row="",empty=0;for(let file=0;file<8;file++){const piece=pieces.get("abcdefgh"[file]+rank);if(!piece)empty++;else{if(empty)row+=empty,empty=0;row+=piece;}}if(empty)row+=empty;ranks.push(row);}
+      const placement=ranks.join("/");
+      if(!placement.includes("K")||!placement.includes("k")) return "";
+      const turnClass=wrap?.classList.contains("turn-white")?"w":wrap?.classList.contains("turn-black")?"b":null;
+      const turn=turnClass||(moveCount%2===0?"w":"b");
+      const full=Math.max(1,Math.floor(moveCount/2)+1);
+      return placement+" "+turn+" - - 0 "+full;
+    }
     const pieces = new Map();
     for (const piece of board.querySelectorAll(".piece")) {
       const classes = [...piece.classList];
@@ -280,6 +329,9 @@
       }
     }
     const classes=elements.flatMap(el=>[...el.classList].map(value=>value.toLowerCase()));
+    const lichessWrap=board.matches("cg-board")?board.closest(".cg-wrap"):null;
+    if (lichessWrap?.classList.contains("orientation-black")) return "Black (auto)";
+    if (lichessWrap?.classList.contains("orientation-white")) return "White (auto)";
     if (classes.some(value=>/^(orientation-black|black-bottom|flipped-black|player-black)$/.test(value))) return "Black (auto)";
     if (classes.some(value=>/^(orientation-white|white-bottom|flipped-white|player-white)$/.test(value))) return "White (auto)";
     return classes.includes("flipped") ? "Black (auto)" : "White (auto)";
@@ -317,10 +369,11 @@
   function read() {
     const board=$(BOARD), root=ensurePanel();
     if (!root) return;
-    const listElements=board? $$(LIST).filter(el=>!el.hidden&&el.getClientRects().length):[];
+    const listElements=board? $(LIST).filter(el=>!el.hidden&&el.getClientRects().length):[];
     const list=listElements.find(el=>board.id&&el.getAttribute("board-id")===board.id) ||
       (listElements.length===1&&!listElements[0].hasAttribute("board-id")?listElements[0]:listElements[0]);
-    const all=list?$$("[data-node], .node",list):[];
+    const lichess=board?.matches("cg-board");
+    const all=list?(lichess?$(".move",list):$("[data-node], .node",list)):[];
     const nodes=all.filter(node=>!node.closest(".variation-line"));
     nodes.forEach(markMove);
     const boardChanged = board !== boardEl;
@@ -333,7 +386,7 @@
       .filter(node=>node.getClientRects().length)
       .map(node=>node.textContent.trim().replace(/\s+/g," "))
       .filter(value=>/^\d{1,2}:\d{2}(?:\.\d)?$/.test(value));
-    const selected=nodes.find(node=>node.matches(".selected,[aria-current='true']")||node.querySelector(".selected,[aria-current='true']"));
+    const selected=nodes.find(node=>node.matches(".selected,[aria-current='true'],.active")||node.querySelector(".selected,[aria-current='true'],.active"));
     const last=selected?sanFor(selected):nodes.length?sanFor(nodes[nodes.length-1]):"—";
     const set=(id,value)=>{const el=$("#"+id,root);if(el)el.textContent=value;};
     set("mateit-colour",colour);set("mateit-count",String(nodes.length));set("mateit-last",last);
