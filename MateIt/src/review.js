@@ -95,9 +95,10 @@ $("reviewGame").addEventListener("click",async()=>{
   reviewRunning=true;$("reviewGame").disabled=true;$("reviewStatus").textContent="Starting dedicated review engine…";
   try{
     const worker=await getReviewEngine();
+    const partialRows=[];
     reviewed=await analyseReplay(replay,worker,{depth:10,
       onProgress:p=>{$("reviewStatus").textContent="Analysing ply "+p.current+" / "+p.total+" · "+p.phase+" (depth 10)";$("reviewProgress").style.width=(((p.current-1+(p.phase==="Played move"?0.5:0))/p.total)*100)+"%";},
-      onMove:(row,index)=>{renderReviewRows([...reviewed,row]);}
+      onMove:(row,index)=>{partialRows.push(row);renderReviewRows(partialRows);}
     });
     renderReviewRows(reviewed);$("reviewProgress").style.width="100%";$("reviewStatus").textContent="Review complete · "+reviewed.length+" moves scored. Select any move to inspect its resulting position.";
   }catch(error){$("reviewStatus").textContent="Review stopped: "+error.message;}
