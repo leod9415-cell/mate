@@ -4,7 +4,8 @@
   // Enhance the existing MateIt panel; do not create a second panel.
   const BOARD_SELECTORS = "wc-chess-board, chess-board";
   const MOVE_LIST_SELECTORS = "wc-move-list, wc-simple-move-list, wc-vertical-move-list";
-  const MOVE_SELECTORS = "[data-node], .node";
+  const MOVE_SELECTORS = "[data-node]";
+  const FALLBACK_MOVE_SELECTORS = ".node";
   const PANEL_ID = "sf-panel";
   const STYLE_ID = "mateit-live-style";
 
@@ -81,10 +82,14 @@
     const board = $(BOARD_SELECTORS);
     const panel = ensurePanel();
     if (!panel) return;
-    const list = board ? $$(MOVE_LIST_SELECTORS).find(el =>
-      !el.hasAttribute("hidden") && el.getClientRects().length) : null;
-    const nodes = list ? $$(MOVE_SELECTORS, list).filter(node =>
-      !node.closest(".variation-line")) : [];
+    const lists = board ? $(MOVE_LIST_SELECTORS).filter(el =>
+      !el.hasAttribute("hidden") && el.getClientRects().length) : [];
+    const list = lists.find(el => board.id &&
+      el.getAttribute("board-id") === board.id) ||
+      (lists.length === 1 && !lists[0].hasAttribute("board-id") ? lists[0] : lists[0]);
+    const dataNodes = list ? $(MOVE_SELECTORS, list) : [];
+    const nodes = (dataNodes.length ? dataNodes : list ? $(FALLBACK_MOVE_SELECTORS, list) : [])
+      .filter(node => !node.closest(".variation-line"));
     nodes.forEach(markMove);
 
     // Chess.com normally flips the board so the logged-in player's pieces
