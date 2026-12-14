@@ -371,11 +371,11 @@
   function read() {
     const board=$(BOARD), root=ensurePanel();
     if (!root) return;
-    const listElements=board? $(LIST).filter(el=>!el.hidden&&el.getClientRects().length):[];
+    const listElements=board? $$(LIST).filter(el=>!el.hidden&&el.getClientRects().length):[];
     const list=listElements.find(el=>board.id&&el.getAttribute("board-id")===board.id) ||
       (listElements.length===1&&!listElements[0].hasAttribute("board-id")?listElements[0]:listElements[0]);
     const lichess=board?.matches("cg-board");
-    const all=list?(lichess?$(".move",list):$("[data-node], .node",list)):[];
+    const all=list?(lichess?$$(".move",list):$$("[data-node], .node",list)):[];
     const nodes=all.filter(node=>!node.closest(".variation-line"));
     nodes.forEach(markMove);
     const boardChanged = board !== boardEl;
