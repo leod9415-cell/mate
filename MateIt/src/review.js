@@ -1,4 +1,5 @@
 import { UciAnalysis } from "./analysis/uci-analysis.js";
+import { renderFenBoard, renderVariationLines } from "./analysis/variation-explorer.js";
 
 const $ = (id) => document.getElementById(id);
 const status = $("engineStatus");
@@ -47,6 +48,7 @@ function formatScore(score) {
 }
 function renderLines(lines) {
   latestLines = lines || [];
+  renderVariationLines(latestLines, $("lines"), (selection) => { $("selectedVariation").textContent = "Selected " + selection.move + " · line " + (selection.line+1) + " · ply " + (selection.ply+1) + " (click to copy)"; });
   if (!latestLines.length) return;
   const top = latestLines[0];
   $("eval").textContent = formatScore(top.score);
