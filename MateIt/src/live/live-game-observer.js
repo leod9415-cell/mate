@@ -50,11 +50,11 @@
         <div class="mateit-live-row"><span class="mateit-live-label">Last move</span><strong class="mateit-live-value" id="mateit-last">—</strong></div>
         <div class="mateit-live-row"><span class="mateit-live-label">To move</span><strong class="mateit-live-value" id="mateit-turn">—</strong></div>
         <div class="mateit-live-row"><span class="mateit-live-label">Clocks</span><strong class="mateit-live-value" id="mateit-clocks">—</strong></div>
-        <div class="mateit-live-controls"><input id="mateit-practice-toggle" type="checkbox"><label for="mateit-practice-toggle">Practice / analysis arrows</label></div>
+        <div class="mateit-live-controls"><input id="mateit-practice-toggle" type="checkbox"><label for="mateit-practice-toggle">Aggressive practice analysis</label></div>
         <div class="mateit-live-note" id="mateit-engine-status">Engine off. Enable only on bot, practice or analysis boards.</div>
-        <div class="mateit-live-row"><span class="mateit-live-label">Engine suggestion</span><strong class="mateit-live-value" id="mateit-line-count">—</strong></div>
+        <div class="mateit-live-row"><span class="mateit-live-label">Aggressive line</span><strong class="mateit-live-value" id="mateit-line-count">—</strong></div>
         <div class="mateit-lines" id="mateit-lines"></div>
-        <div class="mateit-live-note">The arrow shows the engine's best move for this practice position, not a prediction of an opponent's choice. Keep this mode off in competitive games against people.</div>`;
+        <div class="mateit-live-note">Three transparent arrows trace the engine's strongest practice line: your move, the reply, then your continuation. This is an engine variation, not a prediction of a human opponent. Use only on bot, practice or analysis boards.</div>`;
       content.appendChild(root);
       $("#mateit-practice-toggle", root).addEventListener("change", event => {
         practiceEnabled = event.target.checked;
@@ -181,7 +181,7 @@
     latestLines = [];
     $("#mateit-lines")?.replaceChildren();
     $("#mateit-line-count").textContent = "Searching…";
-    engine.postMessage({ type: "search", id: token, fen, limit: { type: "time", value: 400 } });
+    engine.postMessage({ type: "search", id: token, fen, limit: { type: "time", value: 250 } });
     setStatus("Searching practice position…");
   }
   function renderLines() {
@@ -193,15 +193,15 @@
     current.forEach((line,index)=>{
       const button=document.createElement("button");
       button.type="button"; button.className="mateit-line"+(index===0?" active":"");
-      const sequence=line.pv.slice(0,8).join(" ");
-      button.textContent=(index+1)+". "+(line.pv[0]||"—")+line.score;
+      const sequence=line.pv.slice(0,3).join(" → ");
+      button.textContent=(line.pv[0]||"—")+" · "+(line.score||"eval pending");
       const detail=document.createElement("small");
-      detail.textContent="Line: "+sequence+" · "+(line.score||"eval pending");
+      detail.textContent="3-ply line: "+sequence;
       button.appendChild(detail);
       button.addEventListener("click",()=>{
         $$(".mateit-line",root).forEach(el=>el.classList.remove("active"));
         button.classList.add("active");
-        drawArrows(line.pv.slice(0,5));
+        drawCandidateArrows([line]);
       });
       root.appendChild(button);
     });
@@ -221,13 +221,13 @@
       const head=document.createElementNS("http://www.w3.org/2000/svg","path");head.setAttribute("d","M0,0 L0,3 L3,1.5 z");head.setAttribute("fill",color);marker.appendChild(head);defs.appendChild(marker);
     });
     svg.appendChild(defs);
-    lines.slice(0,3).forEach((candidate,i)=>{
-      const move=candidate.pv?.[0]||"";
+    const candidate=lines[0];
+    (candidate?.pv||[]).slice(0,3).forEach((move,i)=>{
       if (!/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(move)) return;
       const from=squarePoint(move.slice(0,2),flipped),to=squarePoint(move.slice(2,4),flipped);
       const line=document.createElementNS("http://www.w3.org/2000/svg","line");
       line.setAttribute("x1",from.x+.5);line.setAttribute("y1",from.y+.5);line.setAttribute("x2",to.x+.5);line.setAttribute("y2",to.y+.5);
-      line.setAttribute("stroke",colors[i]);line.setAttribute("stroke-width",i===0?".17":".13");line.setAttribute("opacity",i===0?".98":".82");line.setAttribute("stroke-linecap","round");line.setAttribute("marker-end","url(#mateit-candidate-head-"+i+")");svg.appendChild(line);
+      line.setAttribute("stroke",colors[i]);line.setAttribute("stroke-width",i===0?".15":".12");line.setAttribute("opacity",i===0?".62":".42");line.setAttribute("stroke-linecap","round");line.setAttribute("marker-end","url(#mateit-candidate-head-"+i+")");svg.appendChild(line);
     });
     if (getComputedStyle(boardEl).position==="static") boardEl.style.position="relative";
     boardEl.appendChild(svg);
@@ -303,7 +303,19 @@
     set("mateit-colour",colour);set("mateit-count",String(nodes.length));set("mateit-last",last);
     set("mateit-turn",turn==="w"?"White":turn==="b"?"Black":"—");
     set("mateit-clocks",clocks.slice(0,2).join(" · ")||"Not detected");
-    if (fen && fen!==latestFen) { latestFen=fen; if (practiceEnabled) { clearTimeout(analysisTimer); analysisTimer=setTimeout(() => { const stableFen=boardFen(boardEl); if (practiceEnabled && stableFen && stableFen===latestFen) analyse(stableFen); },260); } }
+    if (fen && fen!==latestFen) {
+      latestFen=fen;
+      clearArrows();
+      latestLines=[];
+      if (practiceEnabled) {
+        clearTimeout(analysisTimer);
+        stopSearch();
+        analysisTimer=setTimeout(() => {
+          const stableFen=boardFen(boardEl,nodes.length);
+          if (practiceEnabled && stableFen && stableFen===latestFen) analyse(stableFen);
+        },140);
+      }
+    }
     if (!fen && practiceEnabled) setStatus("Waiting for a readable board position…");
     if (!practiceEnabled) clearArrows();
   }
