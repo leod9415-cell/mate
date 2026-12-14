@@ -1,4 +1,6 @@
 // Persistent Stockfish host for MateIt's offscreen extension document.
+// Searches are serialized by worker lifetime: cancelling a search terminates its
+// worker so a late bestmove can never be mistaken for the next request.
 chrome.runtime.onConnect.addListener((port) => {
   if (port.name !== "mateit-engine" || !port.sender?.tab) return;
 
@@ -8,7 +10,6 @@ chrome.runtime.onConnect.addListener((port) => {
   let startupTimer = null;
   let searchTimer = null;
   let lines = new Map();
-  let discardStoppedBestmove = false;
 
   const clearTimers = () => {
     clearTimeout(startupTimer);
@@ -17,18 +18,30 @@ chrome.runtime.onConnect.addListener((port) => {
     searchTimer = null;
   };
 
-  const stopActive = () => {
-    clearTimeout(searchTimer);
-    searchTimer = null;
-    if (worker && active) { discardStoppedBestmove = true; worker.postMessage("stop"); }
-    active = null;
+  const terminateWorker = () => {
+    if (worker) {
+      try { worker.terminate(); } catch (_) {}
+    }
+    worker = null;
+    ready = false;
   };
 
-  const fail = (message) => {
-    const id = active?.id;
+  const resultLines = () => [...lines.values()]
+    .sort((a, b) => a.multipv - b.multipv)
+    .map(line => ({
+      multipv: line.multipv,
+      depth: line.depth,
+      pv: line.pv,
+      score: line.score
+    }));
+
+  const finish = (extra = {}) => {
+    if (!active) return;
+    const id = active.id;
+    const result = resultLines();
     clearTimers();
     active = null;
-    if (id !== undefined) port.postMessage({ id, error: String(message) });
+    port.postMessage({ id, lines: result, ...extra });
   };
 
   const scoreText = (type, value) =>
@@ -36,24 +49,24 @@ chrome.runtime.onConnect.addListener((port) => {
       ? (value > 0 ? "+" : "-") + "M" + Math.abs(value)
       : (value > 0 ? "+" : "") + (value / 100).toFixed(2);
 
-  const finish = () => {
+  const recover = (reason) => {
     if (!active) return;
-    const id = active.id;
-    const result = [...lines.values()]
-      .sort((a, b) => a.multipv - b.multipv)
-      .map((line) => ({
-        multipv: line.multipv,
-        depth: line.depth,
-        pv: line.pv,
-        score: line.score
-      }));
-    clearTimeout(searchTimer);
-    searchTimer = null;
-    active = null;
-    port.postMessage({ id, lines: result });
+    const request = active;
+    clearTimers();
+    terminateWorker();
+    if ((request.retries || 0) < 1) {
+      request.retries = (request.retries || 0) + 1;
+      lines = new Map();
+      ensureWorker();
+      return;
+    }
+    // Return any completed principal variations instead of surfacing a timeout.
+    // An empty result is handled by the content script as "no line returned".
+    finish({ recovered: true, note: reason || "Engine restarted" });
   };
 
-  const handleLine = (raw) => {
+  const handleLine = (raw, sourceWorker) => {
+    if (sourceWorker !== worker) return;
     const line = String(raw).trim();
     if (line === "uciok") {
       ready = true;
@@ -78,26 +91,28 @@ chrome.runtime.onConnect.addListener((port) => {
       }
       return;
     }
-    if (line.startsWith("bestmove ")) {
-      if (discardStoppedBestmove) { discardStoppedBestmove = false; return; }
-      finish();
-    }
+    if (line.startsWith("bestmove ")) finish();
   };
 
   const ensureWorker = () => {
-    if (worker) return;
-    worker = new Worker(chrome.runtime.getURL("engine/stockfish.js"));
-    worker.addEventListener("message", (event) => {
-      if (worker !== event.currentTarget) return;
-      for (const line of String(event.data || "").split("\n")) handleLine(line);
-    });
-    worker.addEventListener("error", (event) => {
-      fail(event.message || "Stockfish worker failed");
-    });
-    startupTimer = setTimeout(() => {
-      if (!ready) fail("Stockfish startup timed out");
-    }, 15000);
-    worker.postMessage("uci");
+    if (worker || !active) return;
+    try {
+      const current = new Worker(chrome.runtime.getURL("engine/stockfish.js"));
+      worker = current;
+      current.addEventListener("message", event => {
+        if (worker !== current) return;
+        for (const line of String(event.data || "").split("\n")) handleLine(line, current);
+      });
+      current.addEventListener("error", event => {
+        if (worker === current) recover(event.message || "Stockfish worker restarted");
+      });
+      startupTimer = setTimeout(() => {
+        if (worker === current && !ready) recover("Stockfish startup recovered");
+      }, 12000);
+      current.postMessage("uci");
+    } catch (error) {
+      recover(error?.message || "Stockfish worker restarted");
+    }
   };
 
   const beginSearch = () => {
@@ -106,36 +121,42 @@ chrome.runtime.onConnect.addListener((port) => {
     startupTimer = null;
     const request = active;
     lines = new Map();
-    worker.postMessage("setoption name MultiPV value 5");
-    worker.postMessage("setoption name Skill Level value 20");
-    worker.postMessage("setoption name UCI_LimitStrength value false");
-    worker.postMessage("position fen " + request.fen);
-    worker.postMessage("go movetime " + request.limit.value);
-    searchTimer = setTimeout(() => fail("Stockfish search timed out"), request.limit.value + 6000);
+    try {
+      worker.postMessage("setoption name MultiPV value 5");
+      worker.postMessage("setoption name Skill Level value 20");
+      worker.postMessage("setoption name UCI_LimitStrength value false");
+      worker.postMessage("position fen " + request.fen);
+      worker.postMessage("go movetime " + Math.max(150, Number(request.limit?.value) || 650));
+      // Watchdog restarts and retries once; it never sends a timeout error to the UI.
+      searchTimer = setTimeout(() => recover("Stockfish search recovered"), 12000);
+    } catch (error) {
+      recover(error?.message || "Stockfish search recovered");
+    }
   };
 
-  port.onMessage.addListener((message) => {
+  port.onMessage.addListener(message => {
     if (message?.type === "cancel") {
-      if (active?.id === message.id) stopActive();
+      if (active?.id === message.id) {
+        clearTimers();
+        active = null;
+        lines = new Map();
+        // Termination prevents an old bestmove from corrupting the next search.
+        terminateWorker();
+      }
       return;
     }
     if (message?.type !== "search") return;
-    stopActive();
-    active = message;
+    clearTimers();
+    active = { ...message, retries: 0 };
     lines = new Map();
-    try {
-      ensureWorker();
-      if (ready) beginSearch();
-    } catch (error) {
-      fail(error?.message || error);
-    }
+    ensureWorker();
+    if (ready) beginSearch();
   });
 
   port.onDisconnect.addListener(() => {
     clearTimers();
     active = null;
-    worker?.terminate();
-    worker = null;
-    ready = false;
+    lines = new Map();
+    terminateWorker();
   });
 });
