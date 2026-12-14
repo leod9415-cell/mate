@@ -51,10 +51,11 @@
         <div class="mateit-live-row"><span class="mateit-live-label">To move</span><strong class="mateit-live-value" id="mateit-turn">—</strong></div>
         <div class="mateit-live-row"><span class="mateit-live-label">Clocks</span><strong class="mateit-live-value" id="mateit-clocks">—</strong></div>
         <div class="mateit-live-controls"><input id="mateit-practice-toggle" type="checkbox"><label for="mateit-practice-toggle">Aggressive practice analysis</label></div>
+        <div class="mateit-live-controls"><input id="mateit-brilliant-toggle" type="checkbox" checked><label for="mateit-brilliant-toggle">Brilliant Hunter (experimental)</label></div>
         <div class="mateit-live-note" id="mateit-engine-status">Engine off. Enable only on bot, practice or analysis boards.</div>
         <div class="mateit-live-row"><span class="mateit-live-label">Aggressive line</span><strong class="mateit-live-value" id="mateit-line-count">—</strong></div>
         <div class="mateit-lines" id="mateit-lines"></div>
-        <div class="mateit-live-note">Three transparent arrows trace the engine's strongest practice line: your move, the reply, then your continuation. This is an engine variation, not a prediction of a human opponent. Use only on bot, practice or analysis boards.</div>`;
+        <div class="mateit-live-note">Brilliant Hunter scans up to five engine lines and flags exchange-sacrifice candidates that stay close to the best evaluation. Experimental: it can miss quiet sacrifices and does not reproduce Chess.com's Brilliant classifier. Arrows show the strongest line, not a prediction of a human opponent. Practice, bot and analysis boards only.</div>`;
       content.appendChild(root);
       $("#mateit-practice-toggle", root).addEventListener("change", event => {
         practiceEnabled = event.target.checked;
@@ -181,25 +182,60 @@
     latestLines = [];
     $("#mateit-lines")?.replaceChildren();
     $("#mateit-line-count").textContent = "Searching…";
-    engine.postMessage({ type: "search", id: token, fen, limit: { type: "time", value: 250 } });
+    engine.postMessage({ type: "search", id: token, fen, limit: { type: "time", value: 650 } });
     setStatus("Searching practice position…");
+  }
+  function scoreValue(score) {
+    const match=String(score||"").match(/^([+-]?)(\d+\.\d{2})$/);
+    if (!match) return null;
+    return (match[1]==="-"?-1:1)*Number(match[2]);
+  }
+  function sacrificeCandidate(line, bestScore) {
+    if (!$("#mateit-brilliant-toggle")?.checked || !line?.pv?.length) return false;
+    const move=line.pv[0];
+    if (!/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(move)) return false;
+    const fen=latestFen.split(/\s+/)[0];
+    const ranks=fen.split("/");
+    if (ranks.length!==8) return false;
+    const pieces=new Map();
+    ranks.forEach((row,ri)=>{
+      let file=0;
+      for (const char of row) {
+        if (/\d/.test(char)) file+=Number(char);
+        else { pieces.set("abcdefgh"[file]+String(8-ri),char); file++; }
+      }
+    });
+    const from=move.slice(0,2),to=move.slice(2,4);
+    const attacker=pieces.get(from), victim=pieces.get(to);
+    if (!attacker) return false;
+    // Only mark clear exchange sacrifices; quiet sacrifices need a fuller
+    // attack-map test and are deliberately not guessed here.
+    let captured=victim;
+    if (!captured && attacker.toLowerCase()==="p" && from[0]!==to[0]) captured="p";
+    if (!captured) return false;
+    const values={p:1,n:3,b:3,r:5,q:9,k:99};
+    if (values[attacker.toLowerCase()]<=values[captured.toLowerCase()]) return false;
+    const candidateScore=scoreValue(line.score);
+    return candidateScore!==null && bestScore!==null && Math.abs(candidateScore-bestScore)<=0.35;
   }
   function renderLines() {
     const root=$("#mateit-lines");
     if (!root) return;
-    const current=latestLines.slice(0,3);
+    const current=latestLines.slice(0,5);
     $("#mateit-line-count").textContent=String(current.length);
     root.replaceChildren();
+    const bestScore=scoreValue(current[0]?.score);
     current.forEach((line,index)=>{
+      const isSacrifice=sacrificeCandidate(line,bestScore);
       const button=document.createElement("button");
       button.type="button"; button.className="mateit-line"+(index===0?" active":"");
-      const sequence=line.pv.slice(0,3).join(" → ");
-      button.textContent=(line.pv[0]||"—")+" · "+(line.score||"eval pending");
+      const sequence=(line.pv||[]).slice(0,3).join(" → ");
+      button.textContent=(isSacrifice?"♔ SACRIFICE CANDIDATE · ":"")+(line.pv?.[0]||"—")+" · "+(line.score||"eval pending");
       const detail=document.createElement("small");
       detail.textContent="3-ply line: "+sequence;
       button.appendChild(detail);
       button.addEventListener("click",()=>{
-        $$(".mateit-line",root).forEach(el=>el.classList.remove("active"));
+        $(".mateit-line",root).forEach(el=>el.classList.remove("active"));
         button.classList.add("active");
         drawCandidateArrows([line]);
       });
