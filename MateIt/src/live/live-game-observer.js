@@ -149,9 +149,28 @@
       for(let rank=8;rank>=1;rank--){let row="",empty=0;for(let file=0;file<8;file++){const piece=pieces.get("abcdefgh"[file]+rank);if(!piece)empty++;else{if(empty)row+=empty,empty=0;row+=piece;}}if(empty)row+=empty;ranks.push(row);}
       const placement=ranks.join("/");
       if(!placement.includes("K")||!placement.includes("k")) return "";
-      const turnClass=(wrap?.classList.contains("turn-white")||board.classList.contains("turn-white"))?"w":
-        (wrap?.classList.contains("turn-black")||board.classList.contains("turn-black"))?"b":null;
-      const turn=turnClass||(moveCount%2===0?"w":"b");
+      // Chessground/Lichess builds differ in where they expose the side to move.
+      // Check the board and its nearby game containers before using move-count parity.
+      const turnNodes=[board,wrap,wrap?.parentElement,wrap?.parentElement?.parentElement].filter(Boolean);
+      let turnClass=null;
+      for (const node of turnNodes) {
+        const attrs=["data-turn","data-side-to-move","data-player-to-move","turn"];
+        for (const attr of attrs) {
+          const value=(node.getAttribute(attr)||"").toLowerCase();
+          if (["white","w"].includes(value)) turnClass="w";
+          if (["black","b"].includes(value)) turnClass="b";
+          if (turnClass) break;
+        }
+        if (turnClass) break;
+        if (node.classList.contains("turn-white")) { turnClass="w"; break; }
+        if (node.classList.contains("turn-black")) { turnClass="b"; break; }
+      }
+      // Some pages expose the current ply even when their move-list markup
+      // does not match our supported selectors.
+      const plyNode=turnNodes.find(node=>node.hasAttribute("data-ply")||node.hasAttribute("ply"));
+      const rawPly=plyNode?.getAttribute("data-ply")||plyNode?.getAttribute("ply");
+      const ply=rawPly!==null&&rawPly!==""?Number(rawPly):NaN;
+      const turn=turnClass||(Number.isFinite(ply)?(ply%2===0?"w":"b"):(moveCount%2===0?"w":"b"));
       const full=Math.max(1,Math.floor(moveCount/2)+1);
       return placement+" "+turn+" - - 0 "+full;
     }
