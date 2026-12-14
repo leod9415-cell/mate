@@ -40,7 +40,9 @@
         "*://*.chess.com/*"
       ],
       "resources": [
-        "assets/main.js-CkE2vvB4.js"
+        "assets/main.js-CkE2vvB4.js",
+        "engine/stockfish.js",
+        "engine/stockfish.wasm"
       ],
       "use_dynamic_url": false
     }
