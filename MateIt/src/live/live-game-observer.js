@@ -34,9 +34,17 @@
   (document.head || document.documentElement).appendChild(style);
 
   function ensurePanel() {
-    const panel = document.getElementById(panelId);
-    if (!panel) return null;
+    let panel = document.getElementById(panelId);
     const lichess = location.hostname === "lichess.org" || location.hostname.endsWith(".lichess.org");
+    // The bundled legacy observer does not always mount its panel on Lichess.
+    // Keep this content script self-contained instead of depending on that UI.
+    if (!panel && lichess) {
+      panel = document.createElement("aside");
+      panel.id = panelId;
+      panel.innerHTML = '<div id="sf-header" style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-bottom:1px solid #374151;font:700 12px system-ui"><span id="sf-title">MATEIT · LICHESS</span><span>♟</span></div><div id="sf-content" style="padding:8px 12px"></div>';
+      (document.body || document.documentElement).appendChild(panel);
+    }
+    if (!panel) return null;
     const title = $("#sf-title", panel);
     if (title) title.textContent = lichess ? "MATEIT · LICHESS" : "MATEIT · LIVE";
     if (lichess) {
@@ -370,6 +378,9 @@
   function read() {
     const board=$(BOARD), root=ensurePanel();
     if (!root) return;
+    // Lichess replaces round DOM during navigation; reattach the panel if needed.
+    const livePanel=document.getElementById(panelId);
+    if (livePanel && !livePanel.isConnected) (document.body || document.documentElement).appendChild(livePanel);
     const listElements=board? $$(LIST).filter(el=>!el.hidden&&el.getClientRects().length):[];
     const list=listElements.find(el=>board.id&&el.getAttribute("board-id")===board.id) ||
       (listElements.length===1&&!listElements[0].hasAttribute("board-id")?listElements[0]:listElements[0]);
@@ -413,7 +424,7 @@
   let scheduled=false, refreshTimer=0;
   function schedule(){if(scheduled)return;scheduled=true;requestAnimationFrame(()=>{scheduled=false;clearTimeout(refreshTimer);refreshTimer=setTimeout(read,90);});}
   const observer=new MutationObserver(schedule);
-  observer.observe(document.documentElement,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:["class","hidden","aria-current","data-fen","fen","data-turn"]});
+  observer.observe(document.documentElement,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:["class","hidden","aria-current","data-fen","fen","data-turn","style"]});
   if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",schedule,{once:true});else schedule();
   window.addEventListener("pagehide",()=>{observer.disconnect();clearTimeout(analysisTimer);stopSearch();engine?.disconnect();clearArrows();},{once:true});
 })();
