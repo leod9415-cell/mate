@@ -1,22 +1,26 @@
 # MateIt development notes
 
-This branch adds a maintainable source layer alongside the existing packaged extension.
-The existing built assets are intentionally unchanged.
+## Current branch changes (1.5.0)
+
+- The extension popup is redesigned and opens the Analysis Studio.
+- The Analysis Studio starts the bundled local Stockfish worker through the UCI adapter.
+- Position analysis supports FEN input, selectable search depth and MultiPV (1, 3 or 5) candidate lines.
+- Candidate lines show evaluation/depth and can be copied.
+- PGN import displays a parsed SAN move list and player names; move tokens can be copied.
+- The Chess.com live observer remains a separate informational panel and does not provide engine advice in competitive human games.
+
+## Important limitations
+
+- PGN import currently parses and displays the move text; it does not replay SAN into legal board positions or automatically evaluate every ply.
+- Automatic brilliant-move detection, per-move classification, opening-book recognition and click-to-replay board variations are not yet integrated.
+- Candidate continuations are currently shown in UCI coordinate notation, not a graphical board.
+- Test the Stockfish worker in the target browser before treating this branch as a release.
 
 ## Analysis modules
 
 - src/analysis/uci-analysis.js: UCI adapter for the Stockfish Worker. Supports MultiPV.
 - src/analysis/move-classifier.js: configurable post-game move labels based on centipawn loss.
   Brilliant labels require separate tactical evidence; centipawn loss alone is insufficient.
-
-## Next integration steps
-
-1. Identify Stockfish worker creation and its UCI message bridge in the bundle.
-2. Wire the adapter into a completed-game/PGN review screen.
-3. Reconstruct positions from PGN with a chess-rules library.
-4. Analyse each position and the played continuation, then classify from the mover's perspective.
-5. Add opening-book lookup and a separate tactical detector for brilliant moves.
-6. Build a compact move list, evaluation summary and clickable variation viewer.
 
 ## Performance principles
 
@@ -26,4 +30,4 @@ The existing built assets are intentionally unchanged.
 - Use shallow MultiPV for quick previews, then deepen selected positions.
 - Keep engine work off the UI thread.
 
-This development layer is for completed games, analysis positions and practice.
+Engine analysis is intended for completed games, analysis positions and practice, not live competitive human games.
