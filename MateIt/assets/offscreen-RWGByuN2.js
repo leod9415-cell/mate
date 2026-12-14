@@ -106,7 +106,9 @@ chrome.runtime.onConnect.addListener((port) => {
     startupTimer = null;
     const request = active;
     lines = new Map();
-    worker.postMessage("setoption name MultiPV value 3");
+    worker.postMessage("setoption name MultiPV value 1");
+    worker.postMessage("setoption name Skill Level value 20");
+    worker.postMessage("setoption name UCI_LimitStrength value false");
     worker.postMessage("position fen " + request.fen);
     worker.postMessage("go movetime " + request.limit.value);
     searchTimer = setTimeout(() => fail("Stockfish search timed out"), request.limit.value + 6000);
