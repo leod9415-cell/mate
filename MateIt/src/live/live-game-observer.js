@@ -1,7 +1,7 @@
 (() => {
   "use strict";
-  // Enhances the existing MateIt panel. Engine analysis is opt-in and intended
-  // for bot/practice/analysis positions only; it is off during ordinary live play.
+  // Enhances the existing MateIt panel. Engine analysis is opt-in and available
+  // on every supported board, including local sandbox live-game pages.
   const BOARD = "wc-chess-board, chess-board, cg-board";
   const LIST = "wc-move-list, wc-simple-move-list, wc-vertical-move-list, .moves, .analyse__moves";
   const $ = (s, r=document) => r.querySelector(s);
@@ -64,20 +64,17 @@
         <div class="mateit-live-row"><span class="mateit-live-label">To move</span><strong class="mateit-live-value" id="mateit-turn">—</strong></div>
         <div class="mateit-live-row"><span class="mateit-live-label">Clocks</span><strong class="mateit-live-value" id="mateit-clocks">—</strong></div>
         <div class="mateit-live-controls"><input id="mateit-practice-toggle" type="checkbox"><label for="mateit-practice-toggle">Aggressive practice analysis</label></div>
-        <div class="mateit-live-note" id="mateit-engine-status">Engine off. Enable only on bot, practice or analysis boards.</div>
+        <div class="mateit-live-note" id="mateit-engine-status">Engine off. Enable to analyse the current board and show arrows.</div>
         <div class="mateit-live-row"><span class="mateit-live-label">Aggressive line</span><strong class="mateit-live-value" id="mateit-line-count">—</strong></div>
         <div class="mateit-lines" id="mateit-lines"></div>
-        <div class="mateit-live-note">Brilliant Hunter is built into Aggressive Analysis: it scans up to five engine lines and flags qualifying exchange-sacrifice candidates close to the best evaluation. Experimental: quiet sacrifices may be missed, and this is not Chess.com's proprietary Brilliant classifier. Arrows show the strongest line, not a prediction of a human opponent. Practice, bot and analysis boards only.</div>`;
+        <div class="mateit-live-note">Brilliant Hunter scans up to five engine lines and flags qualifying exchange-sacrifice candidates close to the best evaluation. Experimental: quiet sacrifices may be missed. Arrows show the strongest engine line.</div>`;
       content.appendChild(root);
       const practiceToggle = $("#mateit-practice-toggle", root);
-      const lichessAllowed = !location.hostname.endsWith("lichess.org") || /\/(analysis|study|practice|training|editor)(\/|$)/.test(location.pathname) || /bot/i.test(location.pathname);
-      if (!lichessAllowed) {
-        practiceToggle.disabled = true;
-        practiceToggle.title = "Engine analysis is available on Lichess analysis, study, practice and bot pages only.";
-        $("#mateit-engine-status").textContent = "Lichess live games are tracking-only. Open Analysis or Practice to use Stockfish.";
-      }
+      // Do not infer game type from the hostname or route: local sandbox sites
+      // can use Lichess URLs while serving bot-only test games.
+      practiceToggle.disabled = false;
+      practiceToggle.title = "Enable Stockfish analysis and candidate arrows for this board.";
       practiceToggle.addEventListener("change", event => {
-        if (!lichessAllowed && event.target.checked) { event.target.checked = false; return; }
         practiceEnabled = event.target.checked;
         clearArrows();
         if (!practiceEnabled) { clearTimeout(analysisTimer); stopSearch(); setStatus("Engine off."); $("#mateit-lines").replaceChildren(); return; }
