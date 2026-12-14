@@ -377,7 +377,7 @@
     const lichess=board?.matches("cg-board");
     const all=list?(lichess?$$(".move",list):$$("[data-node], .node",list)):[];
     const nodes=all.filter(node=>!node.closest(".variation-line"));
-    nodes.forEach(markMove);
+    if (!board?.matches("cg-board")) nodes.forEach(markMove);
     const boardChanged = board !== boardEl;
     if (boardChanged) { boardEl = board; latestFen = ""; clearArrows(); }
     const colour=playerColour(board);
