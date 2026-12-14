@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Stockfish Local",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "action": {
     "default_popup": "src/popup/popup.html",
     "default_icon": "assets/icon.png"
@@ -12,7 +12,8 @@
   "content_scripts": [
     {
       "js": [
-        "assets/main.js-CkE2vvB4.js"
+        "assets/main.js-CkE2vvB4.js",
+        "src/live/live-game-observer.js"
       ],
       "matches": [
         "*://*.chess.com/*"
