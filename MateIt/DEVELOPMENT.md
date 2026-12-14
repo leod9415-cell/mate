@@ -8,6 +8,7 @@
 - PGN replay backed by chess.js 0.13.4: validates legal SAN, respects PGN setup/FEN headers, reconstructs every position, and provides previous/next move navigation.
 - Dedicated local Stockfish worker for completed-game review. Each ply is scored at the position before the played move and after it; centipawn loss is calculated from the mover's perspective.
 - Per-move labels for best, excellent, good, inaccuracy, mistake and blunder, plus a conservative brilliant candidate heuristic when a material sacrifice preserves the evaluation.
+- Per-move best alternative and strongest opponent reply are shown.
 - Small built-in opening-line recognition for common opening sequences. This is not a comprehensive or maintained opening-book database.
 - Informational Chess.com live observer; no engine advice during competitive human games.
 
@@ -22,8 +23,8 @@
 
 ## Source modules
 
-- src/vendor/chess.js: chess.js 0.13.4 legal move / PGN parser (license retained in source header).
-- src/analysis/game-review.js: PGN replay, per-ply scoring and classification.
+- src/vendor/chess.js: chess.js 0.13.4 legal move / PGN parser; copyright and license are retained in the source header.
+- src/analysis/game-review.js: PGN replay, per-ply scoring, opponent reply and classification.
 - src/analysis/move-classifier.js: centipawn-loss labels and conservative brilliant heuristic.
 - src/analysis/uci-analysis.js: UCI worker adapter.
 - src/analysis/variation-explorer.js: FEN board and PV rendering.
