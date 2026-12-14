@@ -25,3 +25,13 @@ The separate Analysis Studio and its PGN review modules remain in the repository
 - Browser integration still requires testing on Chess.com because selectors, board orientation classes, move-list markup, and clock markup can change.
 - If Chess.com changes its DOM, colour or move detection may show as unavailable until selectors are updated.
 - The extension should be reloaded from `chrome://extensions` after downloading the updated branch.
+
+## 1.6.3 live practice variation arrows
+
+- The original Chess.com MateIt panel now contains an opt-in "Practice / analysis arrows" switch; no second panel or separate window is created.
+- When enabled on a bot, practice, or analysis board, the content script starts the bundled Stockfish worker, requests three MultiPV candidate lines at depth 12, and draws the principal continuation arrows over the board.
+- Candidate rows show the first move, engine score when available, depth, and a short UCI continuation. Selecting a row changes the displayed arrow sequence.
+- Board orientation is detected from Chess.com's `flipped` class and used to orient arrow coordinates. Colour display follows the same orientation.
+- The engine switch defaults off. Keep it off during competitive games against human opponents; engine suggestions are intended for bot/practice/analysis positions only.
+- Position extraction first checks board FEN attributes and otherwise reconstructs piece placement from Chess.com piece classes. The fallback cannot infer castling rights or en-passant state, so a site-provided FEN is preferred for full legality.
+- This update has passed repository write checks only. Stockfish worker loading, WASM resolution, Chess.com board selectors, FEN availability, and arrow positioning still require browser testing.
