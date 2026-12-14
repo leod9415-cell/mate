@@ -93,7 +93,7 @@
     node.appendChild(badge);
   }
 
-  function boardFen(board) {
+  function boardFen(board, moveCount = 0) {
     const direct = board?.getAttribute("data-fen") || board?.getAttribute("fen");
     if (direct && direct.split(/\s+/).length === 6) return direct;
     if (!board) return "";
@@ -121,8 +121,10 @@
     }
     const placement=ranks.join("/");
     if (!placement.includes("K") || !placement.includes("k")) return "";
-    const turn = board.getAttribute("data-turn") || "w";
-    return placement+" "+(turn==="b"?"b":"w")+" - - 0 1";
+    // The piece-only fallback cannot read turn metadata reliably on Chess.com.
+    // In a standard game White moves first, so each recorded half-move flips the turn.
+    const turn = moveCount % 2 === 0 ? "w" : "b";
+    return placement+" "+turn+" - - 0 1";
   }
 
   function stopSearch() {
@@ -289,7 +291,7 @@
     if (boardChanged) { boardEl = board; latestFen = ""; clearArrows(); }
     const colour=playerColour(board);
     flipped = colour.startsWith("Black");
-    const fen=boardFen(board);
+    const fen=boardFen(board, nodes.length);
     const turn=fen.split(/\s+/)[1];
     const clocks=$$('[data-cy*="clock"],[class*="clock-component"],[class*="clock"]')
       .filter(node=>node.getClientRects().length)
