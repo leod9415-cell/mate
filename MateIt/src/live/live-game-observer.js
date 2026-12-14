@@ -52,9 +52,9 @@
         <div class="mateit-live-row"><span class="mateit-live-label">Clocks</span><strong class="mateit-live-value" id="mateit-clocks">—</strong></div>
         <div class="mateit-live-controls"><input id="mateit-practice-toggle" type="checkbox"><label for="mateit-practice-toggle">Practice / analysis arrows</label></div>
         <div class="mateit-live-note" id="mateit-engine-status">Engine off. Enable only on bot, practice or analysis boards.</div>
-        <div class="mateit-live-row"><span class="mateit-live-label">Candidate lines</span><strong class="mateit-live-value" id="mateit-line-count">—</strong></div>
+        <div class="mateit-live-row"><span class="mateit-live-label">Engine suggestion</span><strong class="mateit-live-value" id="mateit-line-count">—</strong></div>
         <div class="mateit-lines" id="mateit-lines"></div>
-        <div class="mateit-live-note">Arrows show engine candidate continuations, not certainty about an opponent's choices. Keep this mode off in competitive games against people.</div>`;
+        <div class="mateit-live-note">The arrow shows the engine's best move for this practice position, not a prediction of an opponent's choice. Keep this mode off in competitive games against people.</div>`;
       content.appendChild(root);
       $("#mateit-practice-toggle", root).addEventListener("change", event => {
         practiceEnabled = event.target.checked;
