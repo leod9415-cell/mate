@@ -1,163 +1,129 @@
 (() => {
   "use strict";
 
+  // Enhance the existing MateIt panel; do not create a second panel.
   const BOARD_SELECTORS = "wc-chess-board, chess-board";
-  const MOVE_LIST_SELECTORS =
-    "wc-move-list, wc-simple-move-list, wc-vertical-move-list";
+  const MOVE_LIST_SELECTORS = "wc-move-list, wc-simple-move-list, wc-vertical-move-list";
   const MOVE_SELECTORS = "[data-node], .node";
-  const ROOT_ID = "mateit-live-observer";
+  const PANEL_ID = "sf-panel";
+  const STYLE_ID = "mateit-live-style";
 
-  if (document.getElementById(ROOT_ID)) return;
+  const style = document.createElement("style");
+  style.id = STYLE_ID;
+  style.textContent = `
+    #sf-panel .sf-mode-group, #sf-panel .sf-limit-wrap,
+    #sf-panel #sf-depth-in, #sf-panel #sf-time-in,
+    #sf-panel hr, #sf-panel #sf-eval-container,
+    #sf-panel #sf-best-display { display:none !important; }
+    #sf-panel #sf-content { padding-top:8px; }
+    #sf-panel .mateit-live-row { display:flex;justify-content:space-between;gap:10px;
+      margin:7px 0;color:#e5e7eb;font:12px/1.4 system-ui,sans-serif; }
+    #sf-panel .mateit-live-label {color:#9ca3af}
+    #sf-panel .mateit-live-value {font-weight:700;text-align:right}
+    .mateit-move-mark {display:inline-flex;align-items:center;justify-content:center;
+      margin-left:4px;min-width:14px;font-size:11px;line-height:1;vertical-align:middle;
+      border-radius:4px;color:#a7f3d0}
+  `;
+  (document.head || document.documentElement).appendChild(style);
 
-  const host = document.createElement("aside");
-  host.id = ROOT_ID;
-  host.style.cssText =
-    "position:fixed;right:18px;bottom:18px;z-index:2147483000;";
-  const shadow = host.attachShadow({ mode: "open" });
-  shadow.innerHTML = `
-    <style>
-      :host { all: initial; }
-      .card {
-        width: 270px; color: #f4f4f5; background: #17191f;
-        border: 1px solid #383d49; border-radius: 12px;
-        box-shadow: 0 8px 28px #0008; font: 12px/1.45 system-ui,sans-serif;
-        overflow: hidden;
-      }
-      header { display:flex; align-items:center; justify-content:space-between;
-        padding:10px 12px; background:#20232b; font-weight:700; letter-spacing:.06em; }
-      header span { color:#9fe3bd; }
-      button { color:#ddd; background:transparent; border:0; cursor:pointer;
-        font:inherit; font-size:16px; padding:0 2px; }
-      main { padding:10px 12px; display:grid; gap:8px; }
-      .row { display:flex; justify-content:space-between; gap:10px; }
-      .label { color:#9ca3af; }
-      .value { color:#fff; text-align:right; overflow-wrap:anywhere; }
-      .muted { color:#9ca3af; font-size:11px; }
-      .actions { display:flex; gap:7px; } .actions button { font-size:11px; background:#303642; border:1px solid #48505e; border-radius:7px; padding:6px 8px; }
-      .hidden main { display:none; }
-    </style>
-    <section class="card">
-      <header><span>● LIVE GAME</span><button aria-label="Collapse panel">−</button></header>
-      <main aria-live="polite">
-        <div class="row"><span class="label">Board</span><strong class="value" id="board">Waiting…</strong></div>
-        <div class="row"><span class="label">Moves</span><strong class="value" id="count">—</strong></div>
-        <div class="row"><span class="label">Current move</span><strong class="value" id="move">—</strong></div>
-        <div class="row"><span class="label">Side to move</span><strong class="value" id="turn">—</strong></div>
-        <div class="row"><span class="label">Clocks</span><strong class="value" id="clocks">—</strong></div>
-        <div class="actions"><button id="copyLog" type="button">Copy move log</button></div>
-        <div class="muted" id="status">Waiting for a Chess.com board.</div>
-      </main>
-    </section>`;
+  const $ = (selector, root=document) => root.querySelector(selector);
+  const $$ = (selector, root=document) => [...root.querySelectorAll(selector)];
 
-  const card = shadow.querySelector(".card");
-  shadow.querySelector("button").addEventListener("click", () => {
-    const collapsed = card.classList.toggle("hidden");
-    shadow.querySelector("button").textContent = collapsed ? "+" : "−";
-  });
-
-  const set = (id, value) => {
-    shadow.getElementById(id).textContent = value;
-  };
-  let latestMoveLog = "";
-  shadow.getElementById("copyLog").addEventListener("click", async () => {
-    try { await navigator.clipboard.writeText(latestMoveLog || "No moves detected yet."); set("status", "Move log copied. Observer only; no engine advice."); }
-    catch (_) { set("status", "Clipboard unavailable in this browser context."); }
-  });
-
-  function readGame() {
-    const board = document.querySelector(BOARD_SELECTORS);
-    const list = board
-      ? [...document.querySelectorAll(MOVE_LIST_SELECTORS)].find((node) =>
-          !node.hasAttribute("hidden") && node.getClientRects().length
-        )
-      : null;
-
-    if (!board) {
-      return {
-        found: false, count: 0, move: "—", turn: "—",
-        status: "Waiting for a Chess.com board.", clocks: "—", moveLog: ""
-      };
+  function ensurePanel() {
+    const panel = document.getElementById(PANEL_ID);
+    if (!panel) return null;
+    const title = $("#sf-title", panel);
+    if (title) title.textContent = "MATEIT · LIVE";
+    const content = $("#sf-content", panel);
+    if (!content) return null;
+    let live = $("#mateit-live-info", content);
+    if (!live) {
+      live = document.createElement("section");
+      live.id = "mateit-live-info";
+      live.innerHTML = `
+        <div class="mateit-live-row"><span class="mateit-live-label">Your colour</span><strong class="mateit-live-value" id="mateit-colour">Detecting…</strong></div>
+        <div class="mateit-live-row"><span class="mateit-live-label">Moves played</span><strong class="mateit-live-value" id="mateit-count">0</strong></div>
+        <div class="mateit-live-row"><span class="mateit-live-label">Last move</span><strong class="mateit-live-value" id="mateit-last">—</strong></div>
+        <div class="mateit-live-row"><span class="mateit-live-label">To move</span><strong class="mateit-live-value" id="mateit-turn">—</strong></div>
+        <div class="mateit-live-row"><span class="mateit-live-label">Clocks</span><strong class="mateit-live-value" id="mateit-clocks">—</strong></div>
+        <div class="mateit-live-row"><span class="mateit-live-label">Move markers</span><span class="mateit-live-value">× capture · + check · # mate · ♕ promotion</span></div>
+        <div class="mateit-live-row" style="color:#9ca3af;font-size:10px">Live board tracker · no engine move suggestions</div>`;
+      content.appendChild(live);
     }
+    return live;
+  }
 
-    const boardFen = board.getAttribute("data-fen") ||
-      board.getAttribute("fen") || "";
-    const turnField = boardFen.split(/\s+/)[1];
-    const turn = turnField === "w" ? "White" :
-      turnField === "b" ? "Black" : "Unknown";
+  function sanFor(node) {
+    const target = node.querySelector(".node-highlight-content") || node;
+    const figurine = target.querySelector("[data-figurine]")?.getAttribute("data-figurine") || "";
+    const raw = target.textContent.trim().replace(/\s+/g, " ");
+    return (figurine && !raw.startsWith(figurine) ? figurine + raw : raw).replace(/[!?]+$/, "");
+  }
 
-    const nodes = list
-      ? [...list.querySelectorAll(MOVE_SELECTORS)].filter(
-          (node) => !node.closest(".variation-line")
-        )
-      : [];
-    const selected = nodes.find((node) =>
+  function markMove(node) {
+    if (node.querySelector(":scope > .mateit-move-mark")) return;
+    const san = sanFor(node);
+    let mark = "•", description = "Move played";
+    if (san.includes("#")) { mark = "♚"; description = "Checkmate"; }
+    else if (san.includes("+")) { mark = "+"; description = "Check"; }
+    else if (san.includes("=")) { mark = "♕"; description = "Promotion"; }
+    else if (san.includes("x")) { mark = "×"; description = "Capture"; }
+    else if (/^O-O(-O)?/.test(san)) { mark = "↔"; description = "Castling"; }
+    const badge = document.createElement("span");
+    badge.className = "mateit-move-mark";
+    badge.textContent = mark;
+    badge.title = description;
+    badge.setAttribute("aria-label", description);
+    node.appendChild(badge);
+  }
+
+  function read() {
+    const board = $(BOARD_SELECTORS);
+    const panel = ensurePanel();
+    if (!panel) return;
+    const list = board ? $$(MOVE_LIST_SELECTORS).find(el =>
+      !el.hasAttribute("hidden") && el.getClientRects().length) : null;
+    const nodes = list ? $$(MOVE_SELECTORS, list).filter(node =>
+      !node.closest(".variation-line")) : [];
+    nodes.forEach(markMove);
+
+    // Chess.com normally flips the board so the logged-in player's pieces
+    // are at the bottom. If orientation is unavailable, say unknown.
+    const flipped = board?.classList.contains("flipped");
+    const colour = !board ? "Waiting for board" :
+      flipped ? "Black (auto)" : "White (auto)";
+    const fen = board?.getAttribute("data-fen") || board?.getAttribute("fen") || "";
+    const turn = fen.split(/\s+/)[1];
+    const clockNodes = $$('[data-cy*="clock"], [class*="clock-component"], [class*="clock"]')
+      .filter(node => node.getClientRects().length);
+    const clockValues = [...new Set(clockNodes.map(node =>
+      node.textContent.trim().replace(/\s+/g, " "))
+      .filter(value => /^\d{1,2}:\d{2}(?:\.\d)?$/.test(value)))].slice(0,2);
+    const selected = nodes.find(node =>
       node.matches(".selected, [aria-current='true']") ||
-      node.querySelector(".selected, [aria-current='true']")
-    );
-    const activeIndex = selected ? nodes.indexOf(selected) : -1;
-    const current = selected
-      ? (selected.querySelector(".node-highlight-content") || selected)
-          .textContent.trim().replace(/[!?]+$/, "")
-      : "Waiting for first move";
-
-    const clockNodes = [...document.querySelectorAll('[data-cy*="clock"], [class*="clock-component"], [class*="clock"]')].filter(node => node.getClientRects().length);
-    const clockValues = [...new Set(clockNodes.map(node => node.textContent.trim().replace(/\s+/g, " ")).filter(text => /^\d{1,2}:\d{2}(?:\.\d)?$/.test(text)))].slice(0, 2);
-    const clocks = clockValues.length ? clockValues.join(" · ") : "Not detected";
-    const moveLog = nodes.map(node => (node.querySelector(".node-highlight-content") || node).textContent.trim().replace(/\s+/g, " ")).filter(Boolean).join(" ");
-    const resultText = list?.textContent || "";
-    const result = resultText.match(/1-0|0-1|1\/2-1\/2/);
-    const status = result
-      ? "Game result detected: " + result[0]
-      : "Observing board and move list. No move advice is shown.";
-
-    return {
-      found: true,
-      count: activeIndex >= 0 ? activeIndex + 1 : nodes.length,
-      move: current || "—",
-      turn, clocks, moveLog,
-      status
-    };
+      node.querySelector(".selected, [aria-current='true']"));
+    const last = selected ? sanFor(selected) : (nodes.length ? sanFor(nodes[nodes.length-1]) : "—");
+    const set = (id, value) => { const el = $("#"+id, panel); if (el) el.textContent = value; };
+    set("mateit-colour", colour);
+    set("mateit-count", String(nodes.length));
+    set("mateit-last", last);
+    set("mateit-turn", turn === "w" ? "White" : turn === "b" ? "Black" : "—");
+    set("mateit-clocks", clockValues.length ? clockValues.join(" · ") : "Not detected");
   }
 
   let scheduled = false;
-  function update() {
-    scheduled = false;
-    const game = readGame();
-    set("board", game.found ? "Detected" : "Not found");
-    set("count", String(game.count));
-    set("move", game.move);
-    set("turn", game.turn);
-    set("clocks", game.clocks || "—");
-    latestMoveLog = game.moveLog || "";
-    set("status", game.status);
-  }
-
-  function scheduleUpdate() {
+  function schedule() {
     if (scheduled) return;
     scheduled = true;
-    requestAnimationFrame(update);
+    requestAnimationFrame(() => { scheduled = false; read(); });
   }
-
-  const observer = new MutationObserver(scheduleUpdate);
+  const observer = new MutationObserver(schedule);
   observer.observe(document.documentElement, {
-    childList: true,
-    subtree: true,
-    characterData: true,
-    attributes: true,
-    attributeFilter: ["class", "hidden", "aria-current", "data-fen", "fen"]
+    childList:true, subtree:true, characterData:true, attributes:true,
+    attributeFilter:["class","hidden","aria-current","data-fen","fen"]
   });
-
-  const mount = () => {
-    if (!host.isConnected && document.body) document.body.appendChild(host);
-    update();
-  };
-
-  if (document.body) mount();
-  else new MutationObserver((_, obs) => {
-    if (!document.body) return;
-    obs.disconnect();
-    mount();
-  }).observe(document.documentElement, { childList: true, subtree: true });
-
-  window.addEventListener("pagehide", () => observer.disconnect(), { once: true });
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", schedule, {once:true});
+  } else schedule();
+  window.addEventListener("pagehide", () => observer.disconnect(), {once:true});
 })();
