@@ -117,28 +117,26 @@
     node.appendChild(badge);
   }
 
-  let turnTrackerBoard=null, turnTrackerPlacement="", trackedTurn="w";
-  function inferTurnFromPlacement(placement,moveCount) {
-    if(moveCount>0)return moveCount%2===0?"w":"b";
-    const rows=placement.split("/");
-    let whiteMoved=0,blackMoved=0;
-    const home={
-      w:{a1:"R",b1:"N",c1:"B",d1:"Q",e1:"K",f1:"B",g1:"N",h1:"R",a2:"P",b2:"P",c2:"P",d2:"P",e2:"P",f2:"P",g2:"P",h2:"P"},
-      b:{a8:"r",b8:"n",c8:"b",d8:"q",e8:"k",f8:"b",g8:"n",h8:"r",a7:"p",b7:"p",c7:"p",d7:"p",e7:"p",f7:"p",g7:"p",h7:"p"}
-    };
-    const boardPieces=new Map();
+  let turnTrackerBoard=null, turnTrackerPlacement="", trackedTurn="w", turnTrackerMoveCount=-1;
+  function placementMap(placement) {
+    const map=new Map(), rows=placement.split("/");
     rows.forEach((row,rowIndex)=>{
       let file=0;
       for(const ch of row) {
-        if(/[1-8]/.test(ch)){file+=Number(ch);continue;}
-        const square="abcdefgh"[file]+(8-rowIndex);
-        boardPieces.set(square,ch);file++;
+        if(/[1-8]/.test(ch)) file+=Number(ch);
+        else { map.set("abcdefgh"[file]+(8-rowIndex),ch); file++; }
       }
     });
-    for(const [square,piece] of boardPieces) {
-      if(piece===piece.toUpperCase()&&piece!=="K"&&piece!=="Q"&&piece!=="R"&&piece!=="B"&&piece!=="N"&&piece!=="P")continue;
-      if(piece===piece.toUpperCase()&&!home.w[square])whiteMoved++;
-      if(piece===piece.toLowerCase()&&!home.b[square])blackMoved++;
+    return map;
+  }
+  function inferTurnFromPlacement(placement,moveCount) {
+    if(moveCount>0)return moveCount%2===0?"w":"b";
+    const pieces=placementMap(placement);
+    const home={w:new Set(["a1","b1","c1","d1","e1","f1","g1","h1","a2","b2","c2","d2","e2","f2","g2","h2"]),b:new Set(["a8","b8","c8","d8","e8","f8","g8","h8","a7","b7","c7","d7","e7","f7","g7","h7"])};
+    let whiteMoved=0,blackMoved=0;
+    for(const [square,piece] of pieces) {
+      if(piece===piece.toUpperCase()&&!home.w.has(square))whiteMoved++;
+      if(piece===piece.toLowerCase()&&!home.b.has(square))blackMoved++;
     }
     if(whiteMoved>blackMoved)return "b";
     if(blackMoved>whiteMoved)return "w";
@@ -147,13 +145,16 @@
   function detectedTurn(board,moveCount=0,placement="") {
     const nodes=[];
     let node=board;
-    for(let i=0;node&&i<7;i++,node=node.parentElement)nodes.push(node);
+    for(let i=0;node&&i<4;i++,node=node.parentElement)nodes.push(node);
     const readValue=value=>{
-      const v=String(value||"").toLowerCase();
+      const v=String(value||"").toLowerCase().trim();
       if(["black","b","black-to-move","black_to_move"].includes(v))return "b";
       if(["white","w","white-to-move","white_to_move"].includes(v))return "w";
       return null;
     };
+    // Only trust turn metadata attached to this board or its immediate game
+    // wrappers. A page-wide [data-ply] search can pick up stale widgets (often
+    // permanently reporting ply 0), masking every real board update.
     for(const el of nodes) {
       for(const attr of ["data-turn","data-side-to-move","data-player-to-move","data-active-color","data-current-player","turn","side-to-move"]) {
         const turn=readValue(el.getAttribute(attr));
@@ -162,37 +163,34 @@
       const classes=[...el.classList].map(v=>v.toLowerCase());
       if(classes.some(v=>/(^|[-_])(black|dark)([-_]|$)/.test(v)&&/(turn|move|active)/.test(v)))return "b";
       if(classes.some(v=>/(^|[-_])(white|light)([-_]|$)/.test(v)&&/(turn|move|active)/.test(v)))return "w";
-      if(el.hasAttribute("data-ply")||el.hasAttribute("ply")) {
-        const ply=Number(el.getAttribute("data-ply")??el.getAttribute("ply"));
-        if(Number.isFinite(ply))return ply%2===0?"w":"b";
-      }
     }
-    for(const el of document.querySelectorAll("[data-turn],[data-side-to-move],[data-player-to-move],[data-ply],.turn-white,.turn-black,.white-to-move,.black-to-move")) {
-      if(!el.getClientRects().length)continue;
-      const turn=readValue(el.getAttribute("data-turn")||el.getAttribute("data-side-to-move")||el.getAttribute("data-player-to-move"));
-      if(turn)return turn;
-      const cls=[...el.classList].join(" ").toLowerCase();
-      if(/turn-white|white-to-move/.test(cls))return "w";
-      if(/turn-black|black-to-move/.test(cls))return "b";
-      const ply=Number(el.getAttribute("data-ply"));
-      if(el.hasAttribute("data-ply")&&Number.isFinite(ply))return ply%2===0?"w":"b";
-    }
-    if(placement) {
-      if(turnTrackerBoard!==board||!turnTrackerPlacement) {
-        turnTrackerBoard=board;
-        turnTrackerPlacement=placement;
-        trackedTurn=inferTurnFromPlacement(placement,moveCount);
-      } else if(placement!==turnTrackerPlacement) {
-        // A changed piece placement means a move happened since the previous
-        // observation. Flip once per distinct board position, even without a
-        // readable move list or explicit side-to-move attribute.
-        trackedTurn=trackedTurn==="w"?"b":"w";
-        turnTrackerPlacement=placement;
-      }
+    if(!placement)return moveCount>0?(moveCount%2===0?"w":"b"):null;
+    if(turnTrackerBoard!==board||!turnTrackerPlacement) {
+      turnTrackerBoard=board;
+      turnTrackerPlacement=placement;
+      turnTrackerMoveCount=moveCount;
+      trackedTurn=inferTurnFromPlacement(placement,moveCount);
       return trackedTurn;
     }
-    if(moveCount>0)return moveCount%2===0?"w":"b";
-    return null;
+    if(placement!==turnTrackerPlacement) {
+      const before=placementMap(turnTrackerPlacement), after=placementMap(placement);
+      const removed=[];
+      for(const [square,piece] of before)if(!after.has(square))removed.push({square,piece});
+      // A legal move vacates its source square. In castling both king and rook
+      // are removed; either identifies the moving side. Promotion and en
+      // passant also leave the moving pawn's source square empty.
+      const mover=removed.find(x=>x.piece.toLowerCase()==="k")||removed[0];
+      if(mover) trackedTurn=mover.piece===mover.piece.toUpperCase()?"b":"w";
+      else if(moveCount>turnTrackerMoveCount&&turnTrackerMoveCount>=0)
+        trackedTurn=moveCount%2===0?"w":"b";
+      else trackedTurn=trackedTurn==="w"?"b":"w";
+      turnTrackerPlacement=placement;
+      turnTrackerMoveCount=moveCount;
+    } else if(moveCount>turnTrackerMoveCount&&turnTrackerMoveCount>=0) {
+      trackedTurn=moveCount%2===0?"w":"b";
+      turnTrackerMoveCount=moveCount;
+    }
+    return trackedTurn;
   }
 
   function boardFen(board, moveCount = 0) {
