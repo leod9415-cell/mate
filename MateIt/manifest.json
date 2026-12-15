@@ -20,6 +20,8 @@
         "*://lichess.org/*",
         "*://*.lichess.org/*",
         "*://taketaketake.com/*",
+        "*://*.taketaketake.com/*",
+        "*://taketaketake.com/*",
         "*://*.taketaketake.com/*"
       ],
       "css": [
