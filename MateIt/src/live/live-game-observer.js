@@ -117,10 +117,37 @@
     node.appendChild(badge);
   }
 
-  function detectedTurn(board, moveCount = 0) {
+  let turnTrackerBoard=null, turnTrackerPlacement="", trackedTurn="w";
+  function inferTurnFromPlacement(placement,moveCount) {
+    if(moveCount>0)return moveCount%2===0?"w":"b";
+    const rows=placement.split("/");
+    let whiteMoved=0,blackMoved=0;
+    const home={
+      w:{a1:"R",b1:"N",c1:"B",d1:"Q",e1:"K",f1:"B",g1:"N",h1:"R",a2:"P",b2:"P",c2:"P",d2:"P",e2:"P",f2:"P",g2:"P",h2:"P"},
+      b:{a8:"r",b8:"n",c8:"b",d8:"q",e8:"k",f8:"b",g8:"n",h8:"r",a7:"p",b7:"p",c7:"p",d7:"p",e7:"p",f7:"p",g7:"p",h7:"p"}
+    };
+    const boardPieces=new Map();
+    rows.forEach((row,rowIndex)=>{
+      let file=0;
+      for(const ch of row) {
+        if(/[1-8]/.test(ch)){file+=Number(ch);continue;}
+        const square="abcdefgh"[file]+(8-rowIndex);
+        boardPieces.set(square,ch);file++;
+      }
+    });
+    for(const [square,piece] of boardPieces) {
+      if(piece===piece.toUpperCase()&&piece!=="K"&&piece!=="Q"&&piece!=="R"&&piece!=="B"&&piece!=="N"&&piece!=="P")continue;
+      if(piece===piece.toUpperCase()&&!home.w[square])whiteMoved++;
+      if(piece===piece.toLowerCase()&&!home.b[square])blackMoved++;
+    }
+    if(whiteMoved>blackMoved)return "b";
+    if(blackMoved>whiteMoved)return "w";
+    return "w";
+  }
+  function detectedTurn(board,moveCount=0,placement="") {
     const nodes=[];
     let node=board;
-    for(let i=0;node&&i<7;i++,node=node.parentElement) nodes.push(node);
+    for(let i=0;node&&i<7;i++,node=node.parentElement)nodes.push(node);
     const readValue=value=>{
       const v=String(value||"").toLowerCase();
       if(["black","b","black-to-move","black_to_move"].includes(v))return "b";
@@ -140,8 +167,6 @@
         if(Number.isFinite(ply))return ply%2===0?"w":"b";
       }
     }
-    // Many chess UIs expose turn state on a sibling status element rather
-    // than on the board wrapper itself.
     for(const el of document.querySelectorAll("[data-turn],[data-side-to-move],[data-player-to-move],[data-ply],.turn-white,.turn-black,.white-to-move,.black-to-move")) {
       if(!el.getClientRects().length)continue;
       const turn=readValue(el.getAttribute("data-turn")||el.getAttribute("data-side-to-move")||el.getAttribute("data-player-to-move"));
@@ -151,6 +176,20 @@
       if(/turn-black|black-to-move/.test(cls))return "b";
       const ply=Number(el.getAttribute("data-ply"));
       if(el.hasAttribute("data-ply")&&Number.isFinite(ply))return ply%2===0?"w":"b";
+    }
+    if(placement) {
+      if(turnTrackerBoard!==board||!turnTrackerPlacement) {
+        turnTrackerBoard=board;
+        turnTrackerPlacement=placement;
+        trackedTurn=inferTurnFromPlacement(placement,moveCount);
+      } else if(placement!==turnTrackerPlacement) {
+        // A changed piece placement means a move happened since the previous
+        // observation. Flip once per distinct board position, even without a
+        // readable move list or explicit side-to-move attribute.
+        trackedTurn=trackedTurn==="w"?"b":"w";
+        turnTrackerPlacement=placement;
+      }
+      return trackedTurn;
     }
     if(moveCount>0)return moveCount%2===0?"w":"b";
     return null;
@@ -194,7 +233,7 @@
       for(let rank=8;rank>=1;rank--){let row="",empty=0;for(let file=0;file<8;file++){const piece=pieces.get("abcdefgh"[file]+rank);if(!piece)empty++;else{if(empty)row+=empty,empty=0;row+=piece;}}if(empty)row+=empty;ranks.push(row);}
       const placement=ranks.join("/");
       if(!placement.includes("K")||!placement.includes("k")) return "";
-      const turn=detectedTurn(board,moveCount)||"w";
+      const turn=detectedTurn(board,moveCount,placement)||"w";
       const full=Math.max(1,Math.floor(moveCount/2)+1);
       return placement+" "+turn+" - - 0 "+full;
     }
@@ -222,7 +261,7 @@
     }
     const placement=ranks.join("/");
     if (!placement.includes("K") || !placement.includes("k")) return "";
-    const turn=detectedTurn(board,moveCount)||"w";
+    const turn=detectedTurn(board,moveCount,placement)||"w";
     return placement+" "+turn+" - - 0 1";
   }
 
