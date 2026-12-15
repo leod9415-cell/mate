@@ -10,6 +10,8 @@ chrome.runtime.onConnect.addListener((port) => {
   let startupTimer = null;
   let searchTimer = null;
   let lines = new Map();
+  let queued = null;
+  let stopping = false;
 
   const clearTimers = () => {
     clearTimeout(startupTimer);
@@ -73,6 +75,17 @@ chrome.runtime.onConnect.addListener((port) => {
       if (active) beginSearch();
       return;
     }
+    if (line.startsWith("bestmove ")) {
+      if (active) finish();
+      else if (queued) {
+        active = queued;
+        queued = null;
+        lines = new Map();
+        stopping = false;
+        beginSearch();
+      } else stopping = false;
+      return;
+    }
     if (!active) return;
 
     if (line.startsWith("info ")) {
@@ -91,7 +104,7 @@ chrome.runtime.onConnect.addListener((port) => {
       }
       return;
     }
-    if (line.startsWith("bestmove ")) finish();
+
   };
 
   const ensureWorker = () => {
@@ -140,14 +153,25 @@ chrome.runtime.onConnect.addListener((port) => {
         clearTimers();
         active = null;
         lines = new Map();
-        // Termination prevents an old bestmove from corrupting the next search.
-        terminateWorker();
+        if (worker && ready) {
+          // Keep Stockfish warm between moves; wait for its stop/bestmove before
+          // starting the queued position instead of paying worker startup again.
+          stopping = true;
+          try { worker.postMessage("stop"); } catch (_) { terminateWorker(); stopping = false; }
+        } else {
+          terminateWorker();
+        }
       }
       return;
     }
     if (message?.type !== "search") return;
     clearTimers();
-    active = { ...message, retries: 0 };
+    const request = { ...message, retries: 0 };
+    if (stopping) {
+      queued = request;
+      return;
+    }
+    active = request;
     lines = new Map();
     ensureWorker();
     if (ready) beginSearch();
@@ -156,6 +180,8 @@ chrome.runtime.onConnect.addListener((port) => {
   port.onDisconnect.addListener(() => {
     clearTimers();
     active = null;
+    queued = null;
+    stopping = false;
     lines = new Map();
     terminateWorker();
   });
