@@ -3,7 +3,7 @@
   // Enhances the existing MateIt panel. Engine analysis is opt-in and available
   // on every supported board, including local sandbox live-game pages.
   const BOARD = "wc-chess-board, chess-board, cg-board";
-  const LIST = "wc-move-list, wc-simple-move-list, wc-vertical-move-list, .moves, .analyse__moves";
+  const LIST = "wc-move-list, wc-simple-move-list, wc-vertical-move-list, .moves, .analyse__moves, [class*=move-list], [class*=MoveList], [data-testid*=move-list], [data-cy*=move-list]";
   const $ = (s, r=document) => r.querySelector(s);
   const $$ = (s, r=document) => [...r.querySelectorAll(s)];
   const panelId = "sf-panel";
@@ -441,7 +441,7 @@
     const list=listElements.find(el=>board.id&&el.getAttribute("board-id")===board.id) ||
       (listElements.length===1&&!listElements[0].hasAttribute("board-id")?listElements[0]:listElements[0]);
     const lichess=board?.matches("cg-board");
-    const all=list?(lichess?$$(".move",list):$$("[data-node], .node",list)):[];
+    const all=list?(lichess?$(".move",list):$("[data-node], .node, [data-ply], [data-move], [class*=move-item], [class*=MoveItem]",list)):[];
     const nodes=all.filter(node=>!node.closest(".variation-line"));
     if (!board?.matches("cg-board")) nodes.forEach(markMove);
     const boardChanged = board !== boardEl;
