@@ -30,6 +30,11 @@
     #sf-panel .mateit-line small{display:block;color:#9ca3af;margin-top:2px}
     .mateit-move-mark{display:inline-flex;align-items:center;justify-content:center;margin-left:4px;min-width:14px;font-size:11px;line-height:1;vertical-align:middle;border-radius:4px;color:#a7f3d0}
     #mateit-engine-arrows{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;z-index:20!important;pointer-events:none!important;overflow:visible}
+    #mateit-move-markers{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;z-index:20!important;pointer-events:none!important;overflow:visible}
+    .mateit-square-mark{position:absolute;width:12.5%;height:12.5%;box-sizing:border-box}
+    .mateit-square-mark i{position:absolute;top:2px;right:2px;min-width:19px;height:19px;padding:0 3px;display:flex;align-items:center;justify-content:center;border-radius:4px;border:2px solid currentColor;background:#111827;color:white;font:700 10px system-ui;box-shadow:0 1px 4px #0009}
+    .mateit-square-mark b{position:absolute;top:-15px;right:-8px;padding:1px 3px;border-radius:4px;background:#111827;color:white;font:700 10px system-ui;white-space:nowrap;box-shadow:0 1px 4px #0009}
+    .mateit-brilliant{position:absolute;top:2px;left:2px;width:23px;height:23px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:#10b99a;color:white;font:900 15px/1 system-ui;box-shadow:0 1px 4px #0009;border:1px solid #d1fae5}
   `;
   (document.head || document.documentElement).appendChild(style);
 
@@ -64,7 +69,7 @@
         <div class="mateit-live-row"><span class="mateit-live-label">To move</span><strong class="mateit-live-value" id="mateit-turn">—</strong></div>
         <div class="mateit-live-row"><span class="mateit-live-label">Clocks</span><strong class="mateit-live-value" id="mateit-clocks">—</strong></div>
         <div class="mateit-live-controls"><input id="mateit-practice-toggle" type="checkbox"><label for="mateit-practice-toggle">Aggressive practice analysis</label></div>
-        <div class="mateit-live-note" id="mateit-engine-status">Engine off. Enable to analyse the current board and show arrows.</div>
+        <div class="mateit-live-note" id="mateit-engine-status">Engine off. Enable to analyse the current board and show move markers.</div>
         <div class="mateit-live-row"><span class="mateit-live-label">Aggressive line</span><strong class="mateit-live-value" id="mateit-line-count">—</strong></div>
         <div class="mateit-lines" id="mateit-lines"></div>
         <div class="mateit-live-note">Brilliant Hunter scans up to five engine lines and flags qualifying exchange-sacrifice candidates close to the best evaluation. Experimental: quiet sacrifices may be missed. Arrows show the strongest engine line.</div>`;
@@ -73,7 +78,7 @@
       // Do not infer game type from the hostname or route: local sandbox sites
       // can use Lichess URLs while serving bot-only test games.
       practiceToggle.disabled = false;
-      practiceToggle.title = "Enable Stockfish analysis and candidate arrows for this board.";
+      practiceToggle.title = "Enable Stockfish analysis and confidence markers for this board.";
       practiceToggle.addEventListener("change", event => {
         practiceEnabled = event.target.checked;
         clearArrows();
@@ -234,7 +239,7 @@
           }
           latestLines = Array.isArray(message.lines) ? message.lines : [];
           renderLines();
-          setStatus(latestLines.length ? "Analysis ready · best move found" : "No legal engine move returned.");
+          setStatus(latestLines.length ? "Analysis ready · brilliant candidates prioritised" : "No legal engine move returned.");
         });
         engine.onDisconnect.addListener(() => {
           engine = null;
@@ -258,7 +263,7 @@
     latestLines = [];
     $("#mateit-lines")?.replaceChildren();
     $("#mateit-line-count").textContent = "Searching…";
-    engine.postMessage({ type: "search", id: token, fen, limit: { type: "time", value: 650 } });
+    engine.postMessage({ type: "search", id: token, fen, limit: { type: "time", value: 350 } });
     setStatus("Searching practice position…");
   }
   function scoreValue(score) {
@@ -292,57 +297,73 @@
     const values={p:1,n:3,b:3,r:5,q:9,k:99};
     if (values[attacker.toLowerCase()]<=values[captured.toLowerCase()]) return false;
     const candidateScore=scoreValue(line.score);
-    return candidateScore!==null && bestScore!==null && Math.abs(candidateScore-bestScore)<=0.35;
+    return candidateScore!==null && bestScore!==null && candidateScore>=bestScore-1.50;
+  }
+  function confidenceFor(line,bestScore) {
+    const score=scoreValue(line.score);
+    if(score===null||bestScore===null)return 50;
+    const loss=Math.max(0,bestScore-score);
+    return Math.max(35,Math.min(99,Math.round(99-loss*4)));
   }
   function renderLines() {
     const root=$("#mateit-lines");
-    if (!root) return;
-    const current=latestLines.slice(0,5);
+    if(!root)return;
+    const bestScore=scoreValue(latestLines[0]?.score);
+    const ranked=latestLines.map((line,index)=>({line,index,brilliant:sacrificeCandidate(line,bestScore),confidence:confidenceFor(line,bestScore)}))
+      .sort((a,b)=>(Number(b.brilliant)-Number(a.brilliant))||(b.confidence-a.confidence));
+    const current=ranked.slice(0,5);
     $("#mateit-line-count").textContent=String(current.length);
     root.replaceChildren();
-    const bestScore=scoreValue(current[0]?.score);
-    current.forEach((line,index)=>{
-      const isSacrifice=sacrificeCandidate(line,bestScore);
+    current.forEach((item,index)=>{
+      const {line,brilliant,confidence}=item;
       const button=document.createElement("button");
-      button.type="button"; button.className="mateit-line"+(index===0?" active":"");
-      const sequence=(line.pv||[]).slice(0,3).join(" → ");
-      button.textContent=(isSacrifice?"♔ SACRIFICE CANDIDATE · ":"")+(line.pv?.[0]||"—")+" · "+(line.score||"eval pending");
+      button.type="button";button.className="mateit-line"+(index===0?" active":"");
+      button.textContent=(brilliant?"!! BRILLIANT · ":"")+(line.pv?.[0]||"—")+" · "+confidence+"%";
       const detail=document.createElement("small");
-      detail.textContent="3-ply line: "+sequence;
+      detail.textContent="Engine eval "+(line.score||"pending")+" · 3-ply: "+(line.pv||[]).slice(0,3).join(" → ");
       button.appendChild(detail);
       button.addEventListener("click",()=>{
         $(".mateit-line",root).forEach(el=>el.classList.remove("active"));
         button.classList.add("active");
-        drawCandidateArrows([line]);
+        drawCandidateMarkers([item]);
       });
       root.appendChild(button);
     });
-    if (current.length) drawCandidateArrows(current);
+    if(current.length)drawCandidateMarkers(current);
   }
 
-  function drawCandidateArrows(lines) {
-    if (!boardEl || !practiceEnabled) return;
+  function drawCandidateMarkers(items) {
+    if(!boardEl||!practiceEnabled)return;
     clearArrows();
-    const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");
-    svg.id="mateit-engine-arrows"; svg.setAttribute("viewBox","0 0 8 8"); svg.setAttribute("preserveAspectRatio","none");
-    const defs=document.createElementNS("http://www.w3.org/2000/svg","defs");
-    const colors=["#86efac","#60a5fa","#fbbf24"];
-    colors.forEach((color,i)=>{
-      const marker=document.createElementNS("http://www.w3.org/2000/svg","marker");
-      marker.setAttribute("id","mateit-candidate-head-"+i);marker.setAttribute("markerWidth","3");marker.setAttribute("markerHeight","3");marker.setAttribute("refX","1.5");marker.setAttribute("refY","1.5");marker.setAttribute("orient","auto");
-      const head=document.createElementNS("http://www.w3.org/2000/svg","path");head.setAttribute("d","M0,0 L0,3 L3,1.5 z");head.setAttribute("fill",color);marker.appendChild(head);defs.appendChild(marker);
+    const overlay=document.createElement("div");
+    overlay.id="mateit-move-markers";
+    const colors=["#86efac","#60a5fa","#fbbf24","#c4b5fd","#fb7185"];
+    items.slice(0,5).forEach((item,index)=>{
+      const move=item.line?.pv?.[0];
+      if(!/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(move||""))return;
+      const color=colors[index],from=move.slice(0,2),to=move.slice(2,4);
+      for(const [square,isTarget] of [[from,false],[to,true]]) {
+        const point=squarePoint(square,flipped),mark=document.createElement("span");
+        mark.className="mateit-square-mark";
+        mark.style.left=(point.x*12.5)+"%";mark.style.top=(point.y*12.5)+"%";
+        const box=document.createElement("i");
+        box.style.color=color;box.style.borderColor=color;box.textContent=String(index+1);
+        mark.appendChild(box);
+        if(isTarget) {
+          const label=document.createElement("b");
+          label.textContent=(item.confidence??50)+"%";label.style.border="1px solid "+color;
+          mark.appendChild(label);
+          if(item.brilliant) {
+            const icon=document.createElement("span");
+            icon.className="mateit-brilliant";icon.textContent="!!";icon.title="Brilliant candidate";
+            mark.appendChild(icon);
+          }
+        }
+        overlay.appendChild(mark);
+      }
     });
-    svg.appendChild(defs);
-    const candidate=lines[0];
-    (candidate?.pv||[]).slice(0,3).forEach((move,i)=>{
-      if (!/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(move)) return;
-      const from=squarePoint(move.slice(0,2),flipped),to=squarePoint(move.slice(2,4),flipped);
-      const line=document.createElementNS("http://www.w3.org/2000/svg","line");
-      line.setAttribute("x1",from.x+.5);line.setAttribute("y1",from.y+.5);line.setAttribute("x2",to.x+.5);line.setAttribute("y2",to.y+.5);
-      line.setAttribute("stroke",colors[i]);line.setAttribute("stroke-width",i===0?".15":".12");line.setAttribute("opacity",i===0?".62":".42");line.setAttribute("stroke-linecap","round");line.setAttribute("marker-end","url(#mateit-candidate-head-"+i+")");svg.appendChild(line);
-    });
-    if (getComputedStyle(boardEl).position==="static") boardEl.style.position="relative";
-    boardEl.appendChild(svg);
+    if(getComputedStyle(boardEl).position==="static")boardEl.style.position="relative";
+    boardEl.appendChild(overlay);
   }
 
   function playerColour(board) {
@@ -368,7 +389,7 @@
     const file=square.charCodeAt(0)-97, rank=Number(square[1])-1;
     return isFlipped?{x:7-file,y:rank}:{x:file,y:7-rank};
   }
-  function clearArrows() { $("#mateit-engine-arrows")?.remove(); }
+  function clearArrows() { $("#mateit-engine-arrows")?.remove(); $("#mateit-move-markers")?.remove(); }
   function drawArrows(pv) {
     if (!boardEl || !practiceEnabled) return;
     clearArrows();
