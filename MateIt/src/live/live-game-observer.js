@@ -379,45 +379,11 @@
       button.addEventListener("click",()=>{
         $(".mateit-line",root).forEach(el=>el.classList.remove("active"));
         button.classList.add("active");
-        drawCandidateMarkers([item]);
+        drawArrows([item, ...ranked.filter(candidate=>candidate!==item)].slice(0,2));
       });
       root.appendChild(button);
     });
-    if(current.length)drawCandidateMarkers(current);
-  }
-
-  function drawCandidateMarkers(items) {
-    if(!boardEl||!practiceEnabled)return;
-    clearArrows();
-    const overlay=document.createElement("div");
-    overlay.id="mateit-move-markers";
-    const colors=["#86efac","#60a5fa","#fbbf24","#c4b5fd","#fb7185"];
-    items.slice(0,5).forEach((item,index)=>{
-      const move=item.line?.pv?.[0];
-      if(!/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(move||""))return;
-      const color=colors[index],from=move.slice(0,2),to=move.slice(2,4);
-      for(const [square,isTarget] of [[from,false],[to,true]]) {
-        const point=squarePoint(square,flipped),mark=document.createElement("span");
-        mark.className="mateit-square-mark";
-        mark.style.left=(point.x*12.5)+"%";mark.style.top=(point.y*12.5)+"%";
-        const box=document.createElement("i");
-        box.style.color=color;box.style.borderColor=color;box.textContent=String(index+1);
-        mark.appendChild(box);
-        if(isTarget) {
-          const label=document.createElement("b");
-          label.textContent=(item.confidence??50)+"%";label.style.border="1px solid "+color;
-          mark.appendChild(label);
-          if(item.brilliant) {
-            const icon=document.createElement("span");
-            icon.className="mateit-brilliant";icon.textContent="!!";icon.title="Brilliant candidate";
-            mark.appendChild(icon);
-          }
-        }
-        overlay.appendChild(mark);
-      }
-    });
-    if(getComputedStyle(boardEl).position==="static")boardEl.style.position="relative";
-    boardEl.appendChild(overlay);
+    if(current.length)drawArrows(current.slice(0,2));
   }
 
   function playerColour(board) {
@@ -444,27 +410,38 @@
     return isFlipped?{x:7-file,y:rank}:{x:file,y:7-rank};
   }
   function clearArrows() { $("#mateit-engine-arrows")?.remove(); $("#mateit-move-markers")?.remove(); }
-  function drawArrows(pv) {
+  function drawArrows(items) {
     if (!boardEl || !practiceEnabled) return;
     clearArrows();
     const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");
-    svg.id="mateit-engine-arrows"; svg.setAttribute("viewBox","0 0 8 8"); svg.setAttribute("preserveAspectRatio","none");
+    svg.id="mateit-engine-arrows";svg.setAttribute("viewBox","0 0 8 8");svg.setAttribute("preserveAspectRatio","none");
+    const colors=["#22c55e","#3b82f6"];
     const defs=document.createElementNS("http://www.w3.org/2000/svg","defs");
-    const colors=["#86efac","#60a5fa","#fbbf24","#c4b5fd","#fb7185"];
     colors.forEach((color,i)=>{
       const marker=document.createElementNS("http://www.w3.org/2000/svg","marker");
-      marker.setAttribute("id","mateit-arrow-head-"+i);marker.setAttribute("markerWidth","3");marker.setAttribute("markerHeight","3");marker.setAttribute("refX","1.5");marker.setAttribute("refY","1.5");marker.setAttribute("orient","auto");
-      const head=document.createElementNS("http://www.w3.org/2000/svg","path");head.setAttribute("d","M0,0 L0,3 L3,1.5 z");head.setAttribute("fill",color);marker.appendChild(head);defs.appendChild(marker);
+      marker.setAttribute("id","mateit-arrow-head-"+i);marker.setAttribute("markerWidth","3");marker.setAttribute("markerHeight","3");
+      marker.setAttribute("refX","1.5");marker.setAttribute("refY","1.5");marker.setAttribute("orient","auto");
+      const head=document.createElementNS("http://www.w3.org/2000/svg","path");
+      head.setAttribute("d","M0,0 L0,3 L3,1.5 z");head.setAttribute("fill",color);marker.appendChild(head);defs.appendChild(marker);
     });
     svg.appendChild(defs);
-    (pv||[]).forEach((move,i)=>{
-      if (!/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(move)) return;
-      const from=squarePoint(move.slice(0,2),flipped),to=squarePoint(move.slice(2,4),flipped);
+    (items||[]).slice(0,2).forEach((item,i)=>{
+      const move=item.line?.pv?.[0];
+      if(!/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(move||""))return;
+      const color=colors[i],from=squarePoint(move.slice(0,2),flipped),to=squarePoint(move.slice(2,4),flipped);
       const line=document.createElementNS("http://www.w3.org/2000/svg","line");
       line.setAttribute("x1",from.x+.5);line.setAttribute("y1",from.y+.5);line.setAttribute("x2",to.x+.5);line.setAttribute("y2",to.y+.5);
-      line.setAttribute("stroke",colors[Math.min(i,4)]);line.setAttribute("stroke-width",i===0?".16":".11");line.setAttribute("opacity",i===0?".95":".62");line.setAttribute("stroke-linecap","round");line.setAttribute("marker-end","url(#mateit-arrow-head-"+Math.min(i,4)+")");svg.appendChild(line);
+      line.setAttribute("stroke",color);line.setAttribute("stroke-width",i===0?".17":".14");line.setAttribute("opacity",".96");
+      line.setAttribute("stroke-linecap","round");line.setAttribute("marker-end","url(#mateit-arrow-head-"+i+")");svg.appendChild(line);
+      if(item.brilliant) {
+        const badge=document.createElementNS("http://www.w3.org/2000/svg","text");
+        badge.setAttribute("x",to.x+.62);badge.setAttribute("y",to.y+.28);badge.setAttribute("fill","#10b99a");
+        badge.setAttribute("stroke","#052e2b");badge.setAttribute("stroke-width",".07");badge.setAttribute("paint-order","stroke");
+        badge.setAttribute("font-size",".62");badge.setAttribute("font-weight","900");badge.setAttribute("text-anchor","middle");
+        badge.textContent="!!";svg.appendChild(badge);
+      }
     });
-    if (getComputedStyle(boardEl).position==="static") boardEl.style.position="relative";
+    if(getComputedStyle(boardEl).position==="static")boardEl.style.position="relative";
     boardEl.appendChild(svg);
   }
 
