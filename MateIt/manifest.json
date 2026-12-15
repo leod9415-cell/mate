@@ -20,8 +20,6 @@
         "*://lichess.org/*",
         "*://*.lichess.org/*",
         "*://taketaketake.com/*",
-        "*://*.taketaketake.com/*",
-        "*://taketaketake.com/*",
         "*://*.taketaketake.com/*"
       ],
       "css": [
@@ -45,7 +43,9 @@
       "matches": [
         "*://*.chess.com/*",
         "*://lichess.org/*",
-        "*://*.lichess.org/*"
+        "*://*.lichess.org/*",
+        "*://taketaketake.com/*",
+        "*://*.taketaketake.com/*"
       ],
       "resources": [
         "assets/main.js-CkE2vvB4.js",
