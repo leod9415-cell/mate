@@ -41,18 +41,19 @@
   function ensurePanel() {
     let panel = document.getElementById(panelId);
     const lichess = location.hostname === "lichess.org" || location.hostname.endsWith(".lichess.org");
-    // The bundled legacy observer does not always mount its panel on Lichess.
-    // Keep this content script self-contained instead of depending on that UI.
-    if (!panel && lichess) {
+    const takeTakeTake = location.hostname === "taketaketake.com" || location.hostname.endsWith(".taketaketake.com");
+    // The bundled legacy observer does not always mount its panel on these
+    // supported live-board hosts. Keep this observer self-contained.
+    if (!panel && (lichess || takeTakeTake)) {
       panel = document.createElement("aside");
       panel.id = panelId;
-      panel.innerHTML = '<div id="sf-header" style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-bottom:1px solid #374151;font:700 12px system-ui"><span id="sf-title">MATEIT · LICHESS</span><span>♟</span></div><div id="sf-content" style="padding:8px 12px"></div>';
+      panel.innerHTML = '<div id="sf-header" style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-bottom:1px solid #374151;font:700 12px system-ui"><span id="sf-title">MATEIT · LIVE</span><span>♟</span></div><div id="sf-content" style="padding:8px 12px"></div>';
       (document.body || document.documentElement).appendChild(panel);
     }
     if (!panel) return null;
     const title = $("#sf-title", panel);
-    if (title) title.textContent = lichess ? "MATEIT · LICHESS" : "MATEIT · LIVE";
-    if (lichess) {
+    if (title) title.textContent = lichess ? "MATEIT · LICHESS" : takeTakeTake ? "MATEIT · TAKE TAKE TAKE" : "MATEIT · LIVE";
+    if (lichess || takeTakeTake) {
       panel.hidden = false;
       Object.assign(panel.style, { position:"fixed", top:"76px", right:"14px", left:"auto", zIndex:"999999", width:"280px", maxHeight:"75vh", overflowY:"auto", background:"#111827", color:"#f9fafb", border:"1px solid #374151", borderRadius:"10px", boxShadow:"0 8px 28px #0008" });
     }
