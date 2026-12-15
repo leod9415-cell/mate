@@ -18,7 +18,9 @@
       "matches": [
         "*://*.chess.com/*",
         "*://lichess.org/*",
-        "*://*.lichess.org/*"
+        "*://*.lichess.org/*",
+        "*://taketaketake.com/*",
+        "*://*.taketaketake.com/*"
       ],
       "css": [
         "assets/main-BZ8SRW66.css"
