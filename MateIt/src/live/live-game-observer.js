@@ -117,6 +117,45 @@
     node.appendChild(badge);
   }
 
+  function detectedTurn(board, moveCount = 0) {
+    const nodes=[];
+    let node=board;
+    for(let i=0;node&&i<7;i++,node=node.parentElement) nodes.push(node);
+    const readValue=value=>{
+      const v=String(value||"").toLowerCase();
+      if(["black","b","black-to-move","black_to_move"].includes(v))return "b";
+      if(["white","w","white-to-move","white_to_move"].includes(v))return "w";
+      return null;
+    };
+    for(const el of nodes) {
+      for(const attr of ["data-turn","data-side-to-move","data-player-to-move","data-active-color","data-current-player","turn","side-to-move"]) {
+        const turn=readValue(el.getAttribute(attr));
+        if(turn)return turn;
+      }
+      const classes=[...el.classList].map(v=>v.toLowerCase());
+      if(classes.some(v=>/(^|[-_])(black|dark)([-_]|$)/.test(v)&&/(turn|move|active)/.test(v)))return "b";
+      if(classes.some(v=>/(^|[-_])(white|light)([-_]|$)/.test(v)&&/(turn|move|active)/.test(v)))return "w";
+      if(el.hasAttribute("data-ply")||el.hasAttribute("ply")) {
+        const ply=Number(el.getAttribute("data-ply")??el.getAttribute("ply"));
+        if(Number.isFinite(ply))return ply%2===0?"w":"b";
+      }
+    }
+    // Many chess UIs expose turn state on a sibling status element rather
+    // than on the board wrapper itself.
+    for(const el of document.querySelectorAll("[data-turn],[data-side-to-move],[data-player-to-move],[data-ply],.turn-white,.turn-black,.white-to-move,.black-to-move")) {
+      if(!el.getClientRects().length)continue;
+      const turn=readValue(el.getAttribute("data-turn")||el.getAttribute("data-side-to-move")||el.getAttribute("data-player-to-move"));
+      if(turn)return turn;
+      const cls=[...el.classList].join(" ").toLowerCase();
+      if(/turn-white|white-to-move/.test(cls))return "w";
+      if(/turn-black|black-to-move/.test(cls))return "b";
+      const ply=Number(el.getAttribute("data-ply"));
+      if(el.hasAttribute("data-ply")&&Number.isFinite(ply))return ply%2===0?"w":"b";
+    }
+    if(moveCount>0)return moveCount%2===0?"w":"b";
+    return null;
+  }
+
   function boardFen(board, moveCount = 0) {
     const direct = board?.getAttribute("data-fen") || board?.getAttribute("fen") ||
       board?.closest("[data-fen]")?.getAttribute("data-fen") || board?.closest("[fen]")?.getAttribute("fen");
@@ -155,28 +194,7 @@
       for(let rank=8;rank>=1;rank--){let row="",empty=0;for(let file=0;file<8;file++){const piece=pieces.get("abcdefgh"[file]+rank);if(!piece)empty++;else{if(empty)row+=empty,empty=0;row+=piece;}}if(empty)row+=empty;ranks.push(row);}
       const placement=ranks.join("/");
       if(!placement.includes("K")||!placement.includes("k")) return "";
-      // Chessground/Lichess builds differ in where they expose the side to move.
-      // Check the board and its nearby game containers before using move-count parity.
-      const turnNodes=[board,wrap,wrap?.parentElement,wrap?.parentElement?.parentElement].filter(Boolean);
-      let turnClass=null;
-      for (const node of turnNodes) {
-        const attrs=["data-turn","data-side-to-move","data-player-to-move","turn"];
-        for (const attr of attrs) {
-          const value=(node.getAttribute(attr)||"").toLowerCase();
-          if (["white","w"].includes(value)) turnClass="w";
-          if (["black","b"].includes(value)) turnClass="b";
-          if (turnClass) break;
-        }
-        if (turnClass) break;
-        if (node.classList.contains("turn-white")) { turnClass="w"; break; }
-        if (node.classList.contains("turn-black")) { turnClass="b"; break; }
-      }
-      // Some pages expose the current ply even when their move-list markup
-      // does not match our supported selectors.
-      const plyNode=turnNodes.find(node=>node.hasAttribute("data-ply")||node.hasAttribute("ply"));
-      const rawPly=plyNode?.getAttribute("data-ply")||plyNode?.getAttribute("ply");
-      const ply=rawPly!==null&&rawPly!==""?Number(rawPly):NaN;
-      const turn=turnClass||(Number.isFinite(ply)?(ply%2===0?"w":"b"):(moveCount%2===0?"w":"b"));
+      const turn=detectedTurn(board,moveCount)||"w";
       const full=Math.max(1,Math.floor(moveCount/2)+1);
       return placement+" "+turn+" - - 0 "+full;
     }
@@ -204,9 +222,7 @@
     }
     const placement=ranks.join("/");
     if (!placement.includes("K") || !placement.includes("k")) return "";
-    // The piece-only fallback cannot read turn metadata reliably on Chess.com.
-    // In a standard game White moves first, so each recorded half-move flips the turn.
-    const turn = moveCount % 2 === 0 ? "w" : "b";
+    const turn=detectedTurn(board,moveCount)||"w";
     return placement+" "+turn+" - - 0 1";
   }
 
