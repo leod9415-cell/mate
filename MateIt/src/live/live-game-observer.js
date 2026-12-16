@@ -319,7 +319,7 @@
     latestLines = [];
     $("#mateit-lines")?.replaceChildren();
     $("#mateit-line-count").textContent = "Searching…";
-    engine.postMessage({ type: "search", id: token, fen, limit: { type: "time", value: 450 } });
+    engine.postMessage({ type: "search", id: token, fen, limit: { type: "time", value: 200 } });
     setStatus("Quick scan · checking tactical and sacrifice candidates…");
   }
   function scoreValue(score) {
