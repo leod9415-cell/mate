@@ -154,35 +154,36 @@
       if(["white","w","white-to-move","white_to_move"].includes(v))return "w";
       return null;
     };
-    // Only trust turn metadata attached to this board or its immediate game
-    // wrappers. A page-wide [data-ply] search can pick up stale widgets (often
-    // permanently reporting ply 0), masking every real board update.
+    let metadataTurn=null;
     for(const el of nodes) {
       for(const attr of ["data-turn","data-side-to-move","data-player-to-move","data-active-color","data-current-player","turn","side-to-move"]) {
-        const turn=readValue(el.getAttribute(attr));
-        if(turn)return turn;
+        metadataTurn=readValue(el.getAttribute(attr));
+        if(metadataTurn)break;
       }
+      if(metadataTurn)break;
       const classes=[...el.classList].map(v=>v.toLowerCase());
-      if(classes.some(v=>/(^|[-_])(black|dark)([-_]|$)/.test(v)&&/(turn|move|active)/.test(v)))return "b";
-      if(classes.some(v=>/(^|[-_])(white|light)([-_]|$)/.test(v)&&/(turn|move|active)/.test(v)))return "w";
+      if(classes.some(v=>/(^|[-_])(black|dark)([-_]|$)/.test(v)&&/(turn|move|active)/.test(v)))metadataTurn="b";
+      else if(classes.some(v=>/(^|[-_])(white|light)([-_]|$)/.test(v)&&/(turn|move|active)/.test(v)))metadataTurn="w";
+      if(metadataTurn)break;
     }
-    if(!placement)return moveCount>0?(moveCount%2===0?"w":"b"):null;
+    if(!placement)return metadataTurn||(moveCount>0?(moveCount%2===0?"w":"b"):null);
+    // Initialise from metadata once, but after the first observed position
+    // change trust the actual pieces moved. Chess.com can keep player-colour
+    // metadata on a board wrapper; treating that as side-to-move makes the
+    // engine analyse only the opening position correctly.
     if(turnTrackerBoard!==board||!turnTrackerPlacement) {
       turnTrackerBoard=board;
       turnTrackerPlacement=placement;
       turnTrackerMoveCount=moveCount;
-      trackedTurn=inferTurnFromPlacement(placement,moveCount);
+      trackedTurn=metadataTurn||inferTurnFromPlacement(placement,moveCount);
       return trackedTurn;
     }
     if(placement!==turnTrackerPlacement) {
       const before=placementMap(turnTrackerPlacement), after=placementMap(placement);
       const removed=[];
       for(const [square,piece] of before)if(!after.has(square))removed.push({square,piece});
-      // A legal move vacates its source square. In castling both king and rook
-      // are removed; either identifies the moving side. Promotion and en
-      // passant also leave the moving pawn's source square empty.
       const mover=removed.find(x=>x.piece.toLowerCase()==="k")||removed[0];
-      if(mover) trackedTurn=mover.piece===mover.piece.toUpperCase()?"b":"w";
+      if(mover)trackedTurn=mover.piece===mover.piece.toUpperCase()?"b":"w";
       else if(moveCount>turnTrackerMoveCount&&turnTrackerMoveCount>=0)
         trackedTurn=moveCount%2===0?"w":"b";
       else trackedTurn=trackedTurn==="w"?"b":"w";
