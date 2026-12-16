@@ -459,8 +459,8 @@
       head.setAttribute("d","M0,0 L0,3 L3,1.5 z");head.setAttribute("fill",color);marker.appendChild(head);defs.appendChild(marker);
     });
     svg.appendChild(defs);
-    (items||[]).slice(0,2).forEach((item,i)=>{
-      const move=item.line?.pv?.[0];
+    arrows.slice(0,2).forEach((item,i)=>{
+      const move=item.move;
       if(!/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(move||""))return;
       const color=colors[i],from=squarePoint(move.slice(0,2),flipped),to=squarePoint(move.slice(2,4),flipped);
       const line=document.createElementNS("http://www.w3.org/2000/svg","line");
