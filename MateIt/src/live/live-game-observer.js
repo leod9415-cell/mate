@@ -317,8 +317,8 @@
     latestLines = [];
     $("#mateit-lines")?.replaceChildren();
     $("#mateit-line-count").textContent = "Searching…";
-    engine.postMessage({ type: "search", id: token, fen, limit: { type: "time", value: 350 } });
-    setStatus("Searching practice position…");
+    engine.postMessage({ type: "search", id: token, fen, limit: { type: "time", value: 1200 } });
+    setStatus("Deep scan · checking tactical and sacrifice candidates…");
   }
   function scoreValue(score) {
     const match=String(score||"").match(/^([+-]?)(\d+\.\d{2})$/);
@@ -329,8 +329,7 @@
     if (!line?.pv?.length) return false;
     const move=line.pv[0];
     if (!/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(move)) return false;
-    const fen=latestFen.split(/\s+/)[0];
-    const ranks=fen.split("/");
+    const fields=latestFen.split(/\s+/), ranks=(fields[0]||"").split("/");
     if (ranks.length!==8) return false;
     const pieces=new Map();
     ranks.forEach((row,ri)=>{
@@ -343,15 +342,39 @@
     const from=move.slice(0,2),to=move.slice(2,4);
     const attacker=pieces.get(from), victim=pieces.get(to);
     if (!attacker) return false;
-    // Only mark clear exchange sacrifices; quiet sacrifices need a fuller
-    // attack-map test and are deliberately not guessed here.
-    let captured=victim;
-    if (!captured && attacker.toLowerCase()==="p" && from[0]!==to[0]) captured="p";
-    if (!captured) return false;
     const values={p:1,n:3,b:3,r:5,q:9,k:99};
-    if (values[attacker.toLowerCase()]<=values[captured.toLowerCase()]) return false;
+    const moverWhite=fields[1]!=="b";
+    const enemyWhite=!moverWhite;
+    const fileOf=s=>s.charCodeAt(0)-97, rankOf=s=>Number(s[1]);
+    const tf=fileOf(to),tr=rankOf(to);
+    const isEnemy=p=>p&&((p===p.toUpperCase())===enemyWhite);
+    const attackedByEnemy=()=>{
+      for(const [square,p] of pieces) {
+        if(!isEnemy(p)||square===from)continue;
+        const df=tf-fileOf(square),dr=tr-rankOf(square),kind=p.toLowerCase();
+        if(kind==="p"&&Math.abs(df)===1&&dr===(enemyWhite?1:-1))return true;
+        if(kind==="n"&&((Math.abs(df)===1&&Math.abs(dr)===2)||(Math.abs(df)===2&&Math.abs(dr)===1)))return true;
+        if(kind==="k"&&Math.max(Math.abs(df),Math.abs(dr))===1)return true;
+        const diagonal=Math.abs(df)===Math.abs(dr)&&df!==0;
+        const straight=(df===0)!==(dr===0);
+        if((kind==="b"&&!diagonal)||(kind==="r"&&!straight)||(kind==="q"&&!diagonal&&!straight))continue;
+        if(!["b","r","q"].includes(kind))continue;
+        const steps=Math.max(Math.abs(df),Math.abs(dr));
+        const sx=Math.sign(df),sy=Math.sign(dr);
+        let clear=true;
+        for(let n=1;n<steps;n++)if(pieces.has("abcdefgh"[fileOf(square)+sx*n]+(rankOf(square)+sy*n))){clear=false;break;}
+        if(clear)return true;
+      }
+      return false;
+    };
+    const captured=victim||(attacker.toLowerCase()==="p"&&from[0]!==to[0]?"p":null);
+    const materialSacrifice=!!captured&&values[attacker.toLowerCase()]>values[captured.toLowerCase()];
+    // Also look for quiet offers: a non-pawn move to a square controlled by
+    // the opponent. Exclude obvious defended landings to reduce false flags.
+    const quietOffer=!captured&&attacker.toLowerCase()!=="p"&&attackedByEnemy();
+    if(!materialSacrifice&&!quietOffer)return false;
     const candidateScore=scoreValue(line.score);
-    return candidateScore!==null && bestScore!==null && candidateScore>=bestScore-1.50;
+    return candidateScore!==null&&bestScore!==null&&candidateScore>=bestScore-1.00;
   }
   function confidenceFor(line,bestScore) {
     const score=scoreValue(line.score);
