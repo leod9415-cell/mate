@@ -27,6 +27,8 @@
     #sf-panel .mateit-lines{display:grid;gap:5px;margin-top:8px}
     #sf-panel .mateit-line{display:block;width:100%;text-align:left;padding:7px;border:1px solid #374151;border-radius:6px;background:#111827;color:#e5e7eb;font:11px/1.4 system-ui;cursor:pointer}
     #sf-panel .mateit-line.active{border-color:#a3e635;background:#1f2937}
+    #sf-panel .mateit-line.brilliant{border-color:#10b99a;background:linear-gradient(110deg,#063b38,#111827 72%);box-shadow:inset 3px 0 #10b99a,0 0 12px #10b99a22}
+    #sf-panel .mateit-line.brilliant small{color:#99f6e4}
     #sf-panel .mateit-line small{display:block;color:#9ca3af;margin-top:2px}
     .mateit-move-mark{display:inline-flex;align-items:center;justify-content:center;margin-left:4px;min-width:14px;font-size:11px;line-height:1;vertical-align:middle;border-radius:4px;color:#a7f3d0}
     #mateit-engine-arrows{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;z-index:20!important;pointer-events:none!important;overflow:visible}
@@ -389,12 +391,12 @@
     const ranked=latestLines.map((line,index)=>({line,index,brilliant:sacrificeCandidate(line,bestScore),confidence:confidenceFor(line,bestScore)}))
       .sort((a,b)=>(Number(b.brilliant)-Number(a.brilliant))||(b.confidence-a.confidence));
     const current=ranked.slice(0,5);
-    $("#mateit-line-count").textContent=String(current.length);
+    $("#mateit-line-count").textContent=current.length+" · "+current.filter(item=>item.brilliant).length+" brilliant";
     root.replaceChildren();
     current.forEach((item,index)=>{
       const {line,brilliant,confidence}=item;
       const button=document.createElement("button");
-      button.type="button";button.className="mateit-line"+(index===0?" active":"");
+      button.type="button";button.className="mateit-line"+(index===0?" active":"")+(brilliant?" brilliant":"");
       button.textContent=(brilliant?"!! BRILLIANT · ":"")+(line.pv?.[0]||"—")+" · "+confidence+"%";
       const detail=document.createElement("small");
       detail.textContent="Engine eval "+(line.score||"pending")+" · 3-ply: "+(line.pv||[]).slice(0,3).join(" → ");
