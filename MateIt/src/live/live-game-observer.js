@@ -347,10 +347,10 @@
     const enemyWhite=!moverWhite;
     const fileOf=s=>s.charCodeAt(0)-97, rankOf=s=>Number(s[1]);
     const tf=fileOf(to),tr=rankOf(to);
-    const isEnemy=p=>p&&((p===p.toUpperCase())===enemyWhite);
-    const attackedByEnemy=()=>{
+    const isColor=(p,white)=>p&&((p===p.toUpperCase())===white);
+    const attackedBy=(byWhite)=>{
       for(const [square,p] of pieces) {
-        if(!isEnemy(p)||square===from)continue;
+        if(!isColor(p,byWhite)||square===from)continue;
         const df=tf-fileOf(square),dr=tr-rankOf(square),kind=p.toLowerCase();
         if(kind==="p"&&Math.abs(df)===1&&dr===(enemyWhite?1:-1))return true;
         if(kind==="n"&&((Math.abs(df)===1&&Math.abs(dr)===2)||(Math.abs(df)===2&&Math.abs(dr)===1)))return true;
@@ -371,7 +371,7 @@
     const materialSacrifice=!!captured&&values[attacker.toLowerCase()]>values[captured.toLowerCase()];
     // Also look for quiet offers: a non-pawn move to a square controlled by
     // the opponent. Exclude obvious defended landings to reduce false flags.
-    const quietOffer=!captured&&attacker.toLowerCase()!=="p"&&attackedByEnemy();
+    const quietOffer=!captured&&attacker.toLowerCase()!=="p"&&attackedBy(enemyWhite)&&!attackedBy(moverWhite);
     if(!materialSacrifice&&!quietOffer)return false;
     const candidateScore=scoreValue(line.score);
     return candidateScore!==null&&bestScore!==null&&candidateScore>=bestScore-1.00;
