@@ -345,36 +345,45 @@
     const attacker=pieces.get(from), victim=pieces.get(to);
     if (!attacker) return false;
     const values={p:1,n:3,b:3,r:5,q:9,k:99};
-    const moverWhite=fields[1]!=="b";
-    const enemyWhite=!moverWhite;
+    const moverWhite=fields[1]!=="b", enemyWhite=!moverWhite;
+    const moved=attacker.toLowerCase();
+    const captured=victim||(moved==="p"&&from[0]!==to[0]?"p":null);
+    // A brilliant candidate must actually offer material: the moved piece
+    // must be worth more than anything it captures, and be left en prise.
+    if (captured&&values[moved]<=values[captured.toLowerCase()]) return false;
+    const after=new Map(pieces);
+    after.delete(from);
+    if(moved==="p"&&from[0]!==to[0]&&!victim)after.delete(to[0]+from[1]); // en passant
+    after.delete(to);
+    after.set(to,move[4]?(moverWhite?move[4].toUpperCase():move[4]):attacker);
+
     const fileOf=s=>s.charCodeAt(0)-97, rankOf=s=>Number(s[1]);
     const tf=fileOf(to),tr=rankOf(to);
     const isColor=(p,white)=>p&&((p===p.toUpperCase())===white);
     const attackedBy=(byWhite)=>{
-      for(const [square,p] of pieces) {
-        if(!isColor(p,byWhite)||square===from)continue;
+      for(const [square,p] of after) {
+        if(!isColor(p,byWhite)||square===to)continue;
         const df=tf-fileOf(square),dr=tr-rankOf(square),kind=p.toLowerCase();
-        if(kind==="p"&&Math.abs(df)===1&&dr===(enemyWhite?1:-1))return true;
+        if(kind==="p"&&Math.abs(df)===1&&dr===(byWhite?1:-1))return true;
         if(kind==="n"&&((Math.abs(df)===1&&Math.abs(dr)===2)||(Math.abs(df)===2&&Math.abs(dr)===1)))return true;
         if(kind==="k"&&Math.max(Math.abs(df),Math.abs(dr))===1)return true;
         const diagonal=Math.abs(df)===Math.abs(dr)&&df!==0;
         const straight=(df===0)!==(dr===0);
         if((kind==="b"&&!diagonal)||(kind==="r"&&!straight)||(kind==="q"&&!diagonal&&!straight))continue;
         if(!["b","r","q"].includes(kind))continue;
-        const steps=Math.max(Math.abs(df),Math.abs(dr));
-        const sx=Math.sign(df),sy=Math.sign(dr);
+        const steps=Math.max(Math.abs(df),Math.abs(dr)),sx=Math.sign(df),sy=Math.sign(dr);
         let clear=true;
-        for(let n=1;n<steps;n++)if(pieces.has("abcdefgh"[fileOf(square)+sx*n]+(rankOf(square)+sy*n))){clear=false;break;}
+        for(let n=1;n<steps;n++){
+          const squareOnRay="abcdefgh"[fileOf(square)+sx*n]+(rankOf(square)+sy*n);
+          if(after.has(squareOnRay)){clear=false;break;}
+        }
         if(clear)return true;
       }
       return false;
     };
-    const captured=victim||(attacker.toLowerCase()==="p"&&from[0]!==to[0]?"p":null);
-    const materialSacrifice=!!captured&&values[attacker.toLowerCase()]>values[captured.toLowerCase()];
-    // Also look for quiet offers: a non-pawn move to a square controlled by
-    // the opponent. Exclude obvious defended landings to reduce false flags.
-    const quietOffer=!captured&&attacker.toLowerCase()!=="p"&&attackedBy(enemyWhite)&&!attackedBy(moverWhite);
-    if(!materialSacrifice&&!quietOffer)return false;
+    // Only flag an undefended hanging piece. This deliberately favours
+    // precision over recall; positional/quiet moves are never "brilliant".
+    if(!attackedBy(enemyWhite)||attackedBy(moverWhite))return false;
     const candidateScore=scoreValue(line.score);
     return candidateScore!==null&&bestScore!==null&&candidateScore>=bestScore-1.00;
   }
