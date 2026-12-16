@@ -295,7 +295,7 @@
           }
           latestLines = Array.isArray(message.lines) ? message.lines : [];
           renderLines();
-          setStatus(latestLines.length ? "Analysis ready · brilliant candidates prioritised" : "No legal engine move returned.");
+          setStatus(latestLines.length ? (latestFen.split(/\\s+/)[1] !== (playerColour(boardEl).startsWith("Black")?"b":"w") ? "Opponent thinking · blue arrow previews your reply" : "Quick analysis ready · brilliant candidates prioritised") : "No legal engine move returned.");
         });
         engine.onDisconnect.addListener(() => {
           engine = null;
@@ -319,8 +319,8 @@
     latestLines = [];
     $("#mateit-lines")?.replaceChildren();
     $("#mateit-line-count").textContent = "Searching…";
-    engine.postMessage({ type: "search", id: token, fen, limit: { type: "time", value: 1200 } });
-    setStatus("Deep scan · checking tactical and sacrifice candidates…");
+    engine.postMessage({ type: "search", id: token, fen, limit: { type: "time", value: 450 } });
+    setStatus("Quick scan · checking tactical and sacrifice candidates…");
   }
   function scoreValue(score) {
     const match=String(score||"").match(/^([+-]?)(\d+\.\d{2})$/);
@@ -441,6 +441,15 @@
     const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");
     svg.id="mateit-engine-arrows";svg.setAttribute("viewBox","0 0 8 8");svg.setAttribute("preserveAspectRatio","none");
     const colors=["#22c55e","#3b82f6"];
+    const turn=(latestFen.split(/\s+/)[1]||"w");
+    const own=playerColour(boardEl).startsWith("Black")?"b":"w";
+    const opponentToMove=turn!==own;
+    // While the opponent is thinking, show the best predicted reply from
+    // the principal variation as the blue premove arrow for the user's side.
+    const bestPv=items?.[0]?.line?.pv||[];
+    const arrows=opponentToMove&&bestPv.length>1
+      ? [{move:bestPv[0],brilliant:!!items?.[0]?.brilliant}, {move:bestPv[1],brilliant:false}]
+      : (items||[]).slice(0,2).map(item=>({move:item.line?.pv?.[0],brilliant:!!item.brilliant}));
     const defs=document.createElementNS("http://www.w3.org/2000/svg","defs");
     colors.forEach((color,i)=>{
       const marker=document.createElementNS("http://www.w3.org/2000/svg","marker");
