@@ -196,6 +196,15 @@
     return trackedTurn;
   }
 
+  function boardPieces(board) {
+    if (!board) return [];
+    // Chess.com renders its board through a custom element; depending on the
+    // client build, the piece nodes live in its open shadow root rather than
+    // the light DOM. Query both so FEN changes are visible after every move.
+    const roots=[board,board.shadowRoot].filter(Boolean);
+    return roots.flatMap(root=>[...root.querySelectorAll("piece, .piece")]);
+  }
+
   function boardFen(board, moveCount = 0) {
     const direct = board?.getAttribute("data-fen") || board?.getAttribute("fen") ||
       board?.closest("[data-fen]")?.getAttribute("data-fen") || board?.closest("[fen]")?.getAttribute("fen");
@@ -207,7 +216,7 @@
       const pieces = new Map();
       // Lichess/Chessground renders pieces as <piece> custom elements,
       // not necessarily elements carrying the .piece class.
-      for (const piece of board.querySelectorAll("piece, .piece")) {
+      for (const piece of boardPieces(board)) {
         const classes = [...piece.classList];
         const colour = classes.includes("white") ? "w" : classes.includes("black") ? "b" : "";
         const type = ["pawn","knight","bishop","rook","queen","king"].find(name => classes.includes(name));
@@ -239,7 +248,7 @@
       return placement+" "+turn+" - - 0 "+full;
     }
     const pieces = new Map();
-    for (const piece of board.querySelectorAll("piece, .piece")) {
+    for (const piece of boardPieces(board)) {
       const classes = [...piece.classList];
       const squareClass = classes.find(c => /^square-[1-8]{2}$/.test(c));
       const pieceClass = classes.find(c => /^[wb][pnbrqkPNBRQK]$/.test(c));
