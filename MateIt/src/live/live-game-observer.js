@@ -242,12 +242,13 @@
     for (const piece of board.querySelectorAll("piece, .piece")) {
       const classes = [...piece.classList];
       const squareClass = classes.find(c => /^square-[1-8]{2}$/.test(c));
-      const pieceClass = classes.find(c => /^[wb][pnbrqk]$/.test(c));
+      const pieceClass = classes.find(c => /^[wb][pnbrqkPNBRQK]$/.test(c));
       if (!squareClass || !pieceClass) continue;
       const square = squareClass.slice(-2);
       if (pieces.has(square)) return "";
       const [file, rank] = square.split("").map(Number);
-      pieces.set(square, pieceClass[0] === "w" ? pieceClass[1].toUpperCase() : pieceClass[1]);
+      const kind = pieceClass[1].toLowerCase();
+      pieces.set(square, pieceClass[0] === "w" ? kind.toUpperCase() : kind);
     }
     const ranks = [];
     for (let rank=8; rank>=1; rank--) {
@@ -540,5 +541,9 @@
   const observer=new MutationObserver(schedule);
   observer.observe(document.documentElement,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:["class","hidden","aria-current","data-fen","fen","data-turn","style"]});
   if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",schedule,{once:true});else schedule();
-  window.addEventListener("pagehide",()=>{observer.disconnect();clearTimeout(analysisTimer);stopSearch();engine?.disconnect();clearArrows();},{once:true});
+  // Chess.com can update custom-element board internals without producing a
+  // mutation visible to the document-level observer. Poll the board as a
+  // fallback so each completed move is picked up and re-analysed.
+  const boardPoll=setInterval(()=>{if(document.visibilityState!=="hidden")schedule();},300);
+  window.addEventListener("pagehide",()=>{observer.disconnect();clearInterval(boardPoll);clearTimeout(analysisTimer);stopSearch();engine?.disconnect();clearArrows();},{once:true});
 })();
