@@ -509,7 +509,7 @@
     const list=listElements.find(el=>board.id&&el.getAttribute("board-id")===board.id) ||
       (listElements.length===1&&!listElements[0].hasAttribute("board-id")?listElements[0]:listElements[0]);
     const lichess=board?.matches("cg-board");
-    const all=list?(lichess?$(".move",list):$("[data-node], .node, [data-ply], [data-move], [class*=move-item], [class*=MoveItem]",list)):[];
+    const all=list?(lichess?$$(".move",list):$$("[data-node], .node, [data-ply], [data-move], [class*=move-item], [class*=MoveItem]",list)):[];
     const nodes=all.filter(node=>!node.closest(".variation-line"));
     if (!board?.matches("cg-board")) nodes.forEach(markMove);
     const boardChanged = board !== boardEl;
