@@ -404,6 +404,24 @@
     const loss=Math.max(0,bestScore-score);
     return Math.max(35,Math.min(99,Math.round(99-loss*4)));
   }
+  // Pick a slightly sub-optimal but still sound candidate for a more human-like
+  // practice experience. This changes only the default arrow, never the engine lines.
+  function practiceRecommendation(ranked, bestScore) {
+    if (!ranked.length) return null;
+    const best=ranked.find(item=>scoreValue(item.line.score)===bestScore)||ranked[0];
+    if (bestScore===null || Math.random()>0.68) return best;
+    const softer=ranked.filter(item=>{
+      const score=scoreValue(item.line.score);
+      if(score===null)return false;
+      const loss=bestScore-score;
+      return loss>=0.18 && loss<=0.55 && !item.brilliant;
+    });
+    if(!softer.length)return best;
+    // Prefer the smallest evaluation concession, with a little variation.
+    softer.sort((a,b)=>(bestScore-scoreValue(a.line.score))-(bestScore-scoreValue(b.line.score)));
+    const pool=softer.slice(0,Math.min(3,softer.length));
+    return pool[Math.floor(Math.random()*pool.length)];
+  }
   function renderLines() {
     const root=$("#mateit-lines");
     if(!root)return;
@@ -411,13 +429,15 @@
     const ranked=latestLines.map((line,index)=>({line,index,brilliant:sacrificeCandidate(line,bestScore),confidence:confidenceFor(line,bestScore)}))
       .sort((a,b)=>(Number(b.brilliant)-Number(a.brilliant))||(b.confidence-a.confidence));
     const current=ranked.slice(0,5);
+    const recommended=practiceRecommendation(ranked,bestScore);
     $("#mateit-line-count").textContent=current.length+" · "+current.filter(item=>item.brilliant).length+" brilliant";
     root.replaceChildren();
-    current.forEach((item,index)=>{
+    current.forEach((item)=>{
       const {line,brilliant,confidence}=item;
+      const isRecommended=item===recommended;
       const button=document.createElement("button");
-      button.type="button";button.className="mateit-line"+(index===0?" active":"")+(brilliant?" brilliant":"");
-      button.textContent=(brilliant?"!! BRILLIANT · ":"")+(line.pv?.[0]||"—")+" · "+confidence+"%";
+      button.type="button";button.className="mateit-line"+(isRecommended?" active":"")+(brilliant?" brilliant":"");
+      button.textContent=(isRecommended?"MATEIT PICK · ":brilliant?"!! BRILLIANT · ":"")+(line.pv?.[0]||"—")+" · "+confidence+"%";
       const detail=document.createElement("small");
       detail.textContent="Engine eval "+(line.score||"pending")+" · 3-ply: "+(line.pv||[]).slice(0,3).join(" → ");
       button.appendChild(detail);
@@ -428,9 +448,8 @@
       });
       root.appendChild(button);
     });
-    if(current.length)drawArrows(current.slice(0,2));
+    if(recommended)drawArrows([recommended, ...ranked.filter(candidate=>candidate!==recommended)].slice(0,2));
   }
-
   function playerColour(board) {
     if (!board) return "Waiting for board";
     const elements=[board,board.parentElement,board.parentElement?.parentElement].filter(Boolean);
