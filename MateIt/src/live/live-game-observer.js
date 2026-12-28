@@ -264,10 +264,13 @@
         engine=chrome.runtime.connect({name:"mateit-engine"});
         engine.onMessage.addListener(message=>{
           if(!message||message.id!==searchToken)return;
-          const best=Array.isArray(message.lines)?message.lines[0]:null;
+          const lines=Array.isArray(message.lines)?message.lines:[];
+          const best=lines[0];
           if(!best)return;
-          const score=parseScore(best.score,latestFen);
+          const score=parseScore(best.score);
           if(score!==null)showEvaluation(score,latestFen);
+          const pick=practiceLine(lines);
+          drawArrow(pick?.pv?.[0]);
         });
         engine.onDisconnect.addListener(()=>{engine=null;engineReady=false;});
         engineReady=true;
