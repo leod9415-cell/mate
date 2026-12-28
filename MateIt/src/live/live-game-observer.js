@@ -255,7 +255,7 @@
     if(board!==boardEl){boardEl=board;latestFen="";lastBoardRect="";if(!board)barRoot?.remove();}
     if(!board)return;
     const list=$(LIST).find(el=>!el.hidden&&el.getClientRects().length);
-    const moveCount=list?$( "cg-board", board) ? $(".move",list).length : $("[data-node], .node, [data-ply], [data-move], [class*=move-item], [class*=MoveItem]",list).length:0;
+    const moveCount=list?(board.matches("cg-board") ? $$(".move",list).length : $$("[data-node], .node, [data-ply], [data-move], [class*=move-item], [class*=MoveItem]",list).length):0;
     const fen=boardFen(board,moveCount);
     if(fen&&fen!==latestFen){
       latestFen=fen;
