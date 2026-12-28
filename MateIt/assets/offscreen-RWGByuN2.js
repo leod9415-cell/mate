@@ -135,11 +135,11 @@ chrome.runtime.onConnect.addListener((port) => {
     const request = active;
     lines = new Map();
     try {
-      worker.postMessage("setoption name MultiPV value 5");
+      worker.postMessage("setoption name MultiPV value 1");
       worker.postMessage("setoption name Skill Level value 20");
       worker.postMessage("setoption name UCI_LimitStrength value false");
       worker.postMessage("position fen " + request.fen);
-      worker.postMessage("go movetime " + Math.max(150, Number(request.limit?.value) || 650));
+      worker.postMessage("go movetime " + Math.max(1000, Number(request.limit?.value) || 1400));
       // Watchdog restarts and retries once; it never sends a timeout error to the UI.
       searchTimer = setTimeout(() => recover("Stockfish search recovered"), 12000);
     } catch (error) {
