@@ -282,7 +282,8 @@
           if(!message||message.id!==searchToken)return;
           const lines=Array.isArray(message.lines)?message.lines:[];
           const best=lines[0];
-          if(!best){
+          if(!enabled)return;
+          if(!best||!best.pv?.[0]){
             if(enabled&&latestFen&&emptyRetryFen===latestFen&&emptyRetries<4){
               emptyRetries++;
               clearTimeout(analysisTimer);
