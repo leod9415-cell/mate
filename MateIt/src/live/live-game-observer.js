@@ -2,6 +2,7 @@
   "use strict";
   // Minimal live evaluation bar. No panel, move annotations, arrows, or lines.
   const BOARD = "wc-chess-board, chess-board, cg-board";
+  const LIST = "wc-move-list, wc-simple-move-list, wc-vertical-move-list, .moves, .analyse__moves, [class*=move-list], [class*=MoveList], [data-testid*=move-list], [data-cy*=move-list]";
   const $ = (s, r=document) => r.querySelector(s);
   const $$ = (s, r=document) => [...r.querySelectorAll(s)];
   let boardEl=null, latestFen="", engine=null, engineReady=false;
@@ -253,13 +254,15 @@
     const board=$(BOARD);
     if(board!==boardEl){boardEl=board;latestFen="";lastBoardRect="";if(!board)barRoot?.remove();}
     if(!board)return;
-    const fen=boardFen(board,0);
+    const list=$(LIST).find(el=>!el.hidden&&el.getClientRects().length);
+    const moveCount=list?$( "cg-board", board) ? $(".move",list).length : $("[data-node], .node, [data-ply], [data-move], [class*=move-item], [class*=MoveItem]",list).length:0;
+    const fen=boardFen(board,moveCount);
     if(fen&&fen!==latestFen){
       latestFen=fen;
       showEvaluation(0,fen);
       clearTimeout(analysisTimer);
       stopSearch();
-      analysisTimer=setTimeout(()=>{const current=boardFen(boardEl,0);if(current&&current===latestFen){if(!engine)startEngine();else analyse(current);}},180);
+      analysisTimer=setTimeout(()=>{const current=boardFen(boardEl,moveCount);if(current&&current===latestFen){if(!engine)startEngine();else analyse(current);}},180);
     }
     const rect=board.getBoundingClientRect();
     const signature=[rect.left,rect.top,rect.width,rect.height,window.innerWidth,window.innerHeight].join(":");
