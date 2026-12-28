@@ -1,12 +1,12 @@
 (() => {
   "use strict";
-  // Minimal live evaluation bar. No panel, move annotations, arrows, or lines.
+  // Minimal live practice overlay: evaluation bar plus one clearly visible engine arrow.
   const BOARD = "wc-chess-board, chess-board, cg-board";
   const LIST = "wc-move-list, wc-simple-move-list, wc-vertical-move-list, .moves, .analyse__moves, [class*=move-list], [class*=MoveList], [data-testid*=move-list], [data-cy*=move-list]";
   const $ = (s, r=document) => r.querySelector(s);
   const $$ = (s, r=document) => [...r.querySelectorAll(s)];
   let boardEl=null, latestFen="", engine=null, engineReady=false;
-  let searchToken=0, analysisTimer=0, latestScore=null;
+  let searchToken=0, analysisTimer=0, latestScore=null, flipped=false;
   let barRoot=null, lastBoardRect="";
 
   const style=document.createElement("style");
@@ -14,8 +14,8 @@
   style.textContent=`
     #sf-panel,#sf-svg-layer,#mateit-engine-arrows,#mateit-move-markers,.mateit-move-mark{display:none!important}\n    #mateit-eval-bar{position:fixed;z-index:2147483646;display:flex;flex-direction:column;align-items:center;gap:4px;pointer-events:none;font:700 11px/1.1 system-ui,sans-serif;color:#f8fafc;text-shadow:0 1px 2px #000}
     #mateit-eval-meter{position:relative;width:14px;min-height:80px;overflow:hidden;border:1px solid #777;border-radius:2px;background:#171717;box-shadow:0 1px 5px #0008}
-    #mateit-eval-black{position:absolute;top:0;left:0;right:0;background:#292929}
-    #mateit-eval-white{position:absolute;bottom:0;left:0;right:0;background:#f7f7f7}
+    #mateit-eval-black{position:absolute;top:0;left:0;right:0;background:#292929;transition:height .28s ease-out}
+    #mateit-eval-white{position:absolute;bottom:0;left:0;right:0;background:#f7f7f7;transition:height .28s ease-out}\n    #mateit-engine-arrows{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;z-index:20!important;pointer-events:none!important;overflow:visible}\n    #mateit-engine-arrows line{opacity:0;transition:opacity .16s ease-out}\n    #mateit-engine-arrows line.mateit-arrow-visible{opacity:.94}
     #mateit-eval-score{min-width:34px;text-align:center;white-space:nowrap;color:#fff;font-variant-numeric:tabular-nums}
   `;
   (document.head||document.documentElement).appendChild(style);
@@ -55,6 +55,37 @@
     white.style.height=whiteShare+"%";
     $("#mateit-eval-score",root).textContent=(whiteScore>0?"+":"")+whiteScore.toFixed(2);
     positionBar();
+  }
+  function clearArrow(){ $("#mateit-engine-arrows")?.remove(); }
+  function drawArrow(move){
+    if(!boardEl||!/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(move||"")){clearArrow();return;}
+    clearArrow();
+    const wrap=boardEl.closest(".board-layout")||boardEl.parentElement;
+    flipped=!!(boardEl.classList.contains("flipped")||boardEl.classList.contains("orientation-black")||wrap?.classList.contains("flipped")||wrap?.classList.contains("orientation-black"));
+    const point=square=>{const file=square.charCodeAt(0)-97,rank=Number(square[1])-1;return flipped?{x:7-file,y:rank}:{x:file,y:7-rank};};
+    const from=point(move.slice(0,2)),to=point(move.slice(2,4));
+    const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");
+    svg.id="mateit-engine-arrows";svg.setAttribute("viewBox","0 0 8 8");svg.setAttribute("preserveAspectRatio","none");
+    const defs=document.createElementNS("http://www.w3.org/2000/svg","defs");
+    const marker=document.createElementNS("http://www.w3.org/2000/svg","marker");
+    marker.id="mateit-arrow-head";marker.setAttribute("markerWidth","3");marker.setAttribute("markerHeight","3");marker.setAttribute("refX","1.5");marker.setAttribute("refY","1.5");marker.setAttribute("orient","auto");
+    const head=document.createElementNS("http://www.w3.org/2000/svg","path");head.setAttribute("d","M0,0 L0,3 L3,1.5 z");head.setAttribute("fill","#22c55e");marker.appendChild(head);defs.appendChild(marker);svg.appendChild(defs);
+    const line=document.createElementNS("http://www.w3.org/2000/svg","line");
+    line.setAttribute("x1",from.x+.5);line.setAttribute("y1",from.y+.5);line.setAttribute("x2",to.x+.5);line.setAttribute("y2",to.y+.5);
+    line.setAttribute("stroke","#22c55e");line.setAttribute("stroke-width",".17");line.setAttribute("stroke-linecap","round");line.setAttribute("marker-end","url(#mateit-arrow-head)");
+    svg.appendChild(line);
+    if(getComputedStyle(boardEl).position==="static")boardEl.style.position="relative";
+    boardEl.appendChild(svg);
+    requestAnimationFrame(()=>line.classList.add("mateit-arrow-visible"));
+  }
+  function scoreValue(score){const n=Number(score);return Number.isFinite(n)?n:null;}
+  function practiceLine(lines){
+    if(!Array.isArray(lines)||!lines.length)return null;
+    const best=scoreValue(lines[0].score);
+    if(best===null)return lines[0];
+    const softer=lines.slice(1).filter(line=>{const score=scoreValue(line.score);const loss=best-score;return score!==null&&loss>=.15&&loss<=.65;});
+    if(!softer.length)return lines[0];
+    return softer[Math.floor(Math.random()*Math.min(2,softer.length))];
   }
   function parseScore(value){
     const raw=String(value||"");
@@ -248,18 +279,18 @@
     if(!engineReady||!engine||!fen)return;
     stopSearch();
     const id=searchToken;
-    engine.postMessage({type:"search",id,fen,limit:{type:"time",value:1400}});
+    engine.postMessage({type:"search",id,fen,limit:{type:"time",value:450}});
   }
   function read(){
     const board=$(BOARD);
-    if(board!==boardEl){boardEl=board;latestFen="";lastBoardRect="";if(!board)barRoot?.remove();}
+    if(board!==boardEl){boardEl=board;latestFen="";lastBoardRect="";clearArrow();if(!board)barRoot?.remove();}
     if(!board)return;
     const list=$$(LIST).find(el=>!el.hidden&&el.getClientRects().length);
     const moveCount=list?(board.matches("cg-board") ? $$(".move",list).length : $$("[data-node], .node, [data-ply], [data-move], [class*=move-item], [class*=MoveItem]",list).length):0;
     const fen=boardFen(board,moveCount);
     if(fen&&fen!==latestFen){
       latestFen=fen;
-      showEvaluation(0,fen);
+      showEvaluation(0,fen);\n      clearArrow();
       clearTimeout(analysisTimer);
       stopSearch();
       analysisTimer=setTimeout(()=>{const current=boardFen(boardEl,moveCount);if(current&&current===latestFen){if(!engine)startEngine();else analyse(current);}},180);
@@ -276,5 +307,5 @@
   const poll=setInterval(()=>{if(document.visibilityState!=="hidden")schedule();},250);
   window.addEventListener("resize",schedule,{passive:true});
   window.addEventListener("scroll",schedule,{passive:true,capture:true});
-  window.addEventListener("pagehide",()=>{observer.disconnect();clearInterval(poll);clearTimeout(analysisTimer);stopSearch();engine?.disconnect();barRoot?.remove();},{once:true});
+  window.addEventListener("pagehide",()=>{observer.disconnect();clearInterval(poll);clearTimeout(analysisTimer);stopSearch();engine?.disconnect();clearArrow();barRoot?.remove();},{once:true});
 })();
