@@ -7,12 +7,15 @@
   const $$ = (s, r=document) => [...r.querySelectorAll(s)];
   let boardEl=null, latestFen="", engine=null, engineReady=false;
   let searchToken=0, analysisTimer=0, latestScore=null, flipped=false;
-  let barRoot=null, lastBoardRect="";
+  let barRoot=null, lastBoardRect="", enabled=true, toggleRoot=null, emptyRetryFen="", emptyRetries=0;
 
   const style=document.createElement("style");
   style.id="mateit-eval-bar-style";
   style.textContent=`
-    #sf-panel,#sf-svg-layer,#mateit-engine-arrows,#mateit-move-markers,.mateit-move-mark{display:none!important}\n    #mateit-eval-bar{position:fixed;z-index:2147483646;display:flex;flex-direction:column;align-items:center;gap:4px;pointer-events:none;font:700 11px/1.1 system-ui,sans-serif;color:#f8fafc;text-shadow:0 1px 2px #000}
+    #sf-panel,#sf-svg-layer,#mateit-move-markers,.mateit-move-mark{display:none!important}
+    #mateit-enable-panel{position:fixed;top:12px;right:12px;z-index:2147483647;display:flex;align-items:center;gap:8px;padding:7px 10px;border:1px solid #ffffff30;border-radius:8px;background:#17191fee;color:#f8fafc;font:600 12px/1 system-ui,sans-serif;box-shadow:0 3px 12px #0005;backdrop-filter:blur(8px);pointer-events:auto}
+    #mateit-enable-panel input{width:14px;height:14px;margin:0;accent-color:#22c55e}
+    #mateit-enable-panel[hidden]{display:none!important}\n    #mateit-eval-bar{position:fixed;z-index:2147483646;display:flex;flex-direction:column;align-items:center;gap:4px;pointer-events:none;font:700 11px/1.1 system-ui,sans-serif;color:#f8fafc;text-shadow:0 1px 2px #000}
     #mateit-eval-meter{position:relative;width:14px;min-height:80px;overflow:hidden;border:1px solid #777;border-radius:2px;background:#171717;box-shadow:0 1px 5px #0008}
     #mateit-eval-black{position:absolute;top:0;left:0;right:0;background:#292929;transition:height .28s ease-out}
     #mateit-eval-white{position:absolute;bottom:0;left:0;right:0;background:#f7f7f7;transition:height .28s ease-out}\n    #mateit-engine-arrows{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;z-index:20!important;pointer-events:none!important;overflow:visible}\n    #mateit-engine-arrows line{opacity:0;transition:opacity .16s ease-out}\n    #mateit-engine-arrows line.mateit-arrow-visible{opacity:.94}
@@ -20,6 +23,19 @@
   `;
   (document.head||document.documentElement).appendChild(style);
 
+  function ensureToggle(){
+    if(toggleRoot?.isConnected)return toggleRoot;
+    toggleRoot=document.createElement("label");
+    toggleRoot.id="mateit-enable-panel";
+    toggleRoot.innerHTML='<span>Enable</span><input id="mateit-enable-checkbox" type="checkbox" checked aria-label="Enable practice analysis">';
+    toggleRoot.querySelector("input").addEventListener("change",event=>{
+      enabled=event.target.checked;
+      if(!enabled){clearTimeout(analysisTimer);stopSearch();clearArrow();if(barRoot)barRoot.style.display="none";}
+      else {emptyRetries=0;emptyRetryFen="";schedule();}
+    });
+    (document.body||document.documentElement).appendChild(toggleRoot);
+    return toggleRoot;
+  }
   function ensureBar(){
     if(barRoot?.isConnected)return barRoot;
     barRoot=document.createElement("div");
@@ -266,7 +282,15 @@
           if(!message||message.id!==searchToken)return;
           const lines=Array.isArray(message.lines)?message.lines:[];
           const best=lines[0];
-          if(!best)return;
+          if(!best){
+            if(enabled&&latestFen&&emptyRetryFen===latestFen&&emptyRetries<4){
+              emptyRetries++;
+              clearTimeout(analysisTimer);
+              analysisTimer=setTimeout(()=>{if(enabled&&latestFen)analyse(latestFen);},350+emptyRetries*250);
+            }
+            return;
+          }
+          emptyRetryFen="";emptyRetries=0;
           const score=parseScore(best.score);
           if(score!==null)showEvaluation(score,latestFen);
           const pick=practiceLine(lines);
@@ -279,25 +303,28 @@
     });
   }
   function analyse(fen){
-    if(!engineReady||!engine||!fen)return;
+    if(!enabled||!engineReady||!engine||!fen)return;
     stopSearch();
     const id=searchToken;
     engine.postMessage({type:"search",id,fen,limit:{type:"time",value:450}});
   }
   function read(){
+    ensureToggle();
+    if(!enabled)return;
     const board=$(BOARD);
     if(board!==boardEl){boardEl=board;latestFen="";lastBoardRect="";clearArrow();if(!board)barRoot?.remove();}
-    if(!board)return;
+    if(!board){if(barRoot)barRoot.style.display="none";return;}
     const list=$$(LIST).find(el=>!el.hidden&&el.getClientRects().length);
     const moveCount=list?(board.matches("cg-board") ? $$(".move",list).length : $$("[data-node], .node, [data-ply], [data-move], [class*=move-item], [class*=MoveItem]",list).length):0;
     const fen=boardFen(board,moveCount);
     if(fen&&fen!==latestFen){
       latestFen=fen;
+      emptyRetryFen=fen;emptyRetries=0;
       showEvaluation(0,fen);
       clearArrow();
       clearTimeout(analysisTimer);
       stopSearch();
-      analysisTimer=setTimeout(()=>{const current=boardFen(boardEl,moveCount);if(current&&current===latestFen){if(!engine)startEngine();else analyse(current);}},180);
+      analysisTimer=setTimeout(()=>{const current=boardFen(boardEl,moveCount);if(current&&current===latestFen){if(!engine)startEngine();else analyse(current);}},fen.split(/\s+/)[5]==="1"?650:180);
     }
     const rect=board.getBoundingClientRect();
     const signature=[rect.left,rect.top,rect.width,rect.height,window.innerWidth,window.innerHeight].join(":");
@@ -305,11 +332,22 @@
   }
   let scheduled=false;
   function schedule(){if(scheduled)return;scheduled=true;requestAnimationFrame(()=>{scheduled=false;read();});}
+  window.addEventListener("keydown",event=>{
+    if(event.key?.toLowerCase()!=="j"||event.repeat||event.ctrlKey||event.metaKey||event.altKey)return;
+    const target=event.target;
+    if(target?.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(target?.tagName||""))return;
+    if(!enabled)return;
+    event.preventDefault();
+    emptyRetryFen=latestFen;emptyRetries=0;
+    clearArrow();
+    if(latestFen){if(!engine)startEngine();else analyse(latestFen);}
+    else schedule();
+  },true);
   const observer=new MutationObserver(schedule);
   observer.observe(document.documentElement,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:["class","style","data-fen","fen","data-turn"]});
   if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",schedule,{once:true});else schedule();
   const poll=setInterval(()=>{if(document.visibilityState!=="hidden")schedule();},250);
   window.addEventListener("resize",schedule,{passive:true});
   window.addEventListener("scroll",schedule,{passive:true,capture:true});
-  window.addEventListener("pagehide",()=>{observer.disconnect();clearInterval(poll);clearTimeout(analysisTimer);stopSearch();engine?.disconnect();clearArrow();barRoot?.remove();},{once:true});
+  window.addEventListener("pagehide",()=>{observer.disconnect();clearInterval(poll);clearTimeout(analysisTimer);stopSearch();engine?.disconnect();clearArrow();barRoot?.remove();toggleRoot?.remove();},{once:true});
 })();
