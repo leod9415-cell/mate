@@ -293,7 +293,8 @@
     const fen=boardFen(board,moveCount);
     if(fen&&fen!==latestFen){
       latestFen=fen;
-      showEvaluation(0,fen);\n      clearArrow();
+      showEvaluation(0,fen);
+      clearArrow();
       clearTimeout(analysisTimer);
       stopSearch();
       analysisTimer=setTimeout(()=>{const current=boardFen(boardEl,moveCount);if(current&&current===latestFen){if(!engine)startEngine();else analyse(current);}},180);
