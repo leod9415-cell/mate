@@ -43,7 +43,7 @@
   }
   function showEvaluation(score, fen){
     latestScore=score;
-    const fields=(fen||latestFen).split(/\\s+/);
+    const fields=(fen||latestFen).split(/\s+/);
     const side=fields[1]||"w";
     let whiteScore=score;
     if(typeof whiteScore!=="number"){whiteScore=0;}
@@ -58,7 +58,7 @@
   }
   function parseScore(value){
     const raw=String(value||"");
-    const mate=raw.match(/^([+-]?)M(\\d+)$/i);
+    const mate=raw.match(/^([+-]?)M(\d+)$/i);
     if(mate){const sign=mate[1]==="-"?-1:1;return sign*(10-Math.min(9,Number(mate[2])));}
     const n=Number(raw);
     return Number.isFinite(n)?n:null;
