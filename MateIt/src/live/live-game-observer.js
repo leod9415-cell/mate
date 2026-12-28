@@ -11,7 +11,7 @@
   const style=document.createElement("style");
   style.id="mateit-eval-bar-style";
   style.textContent=`
-    #mateit-eval-bar{position:fixed;z-index:2147483646;display:flex;flex-direction:column;align-items:center;gap:4px;pointer-events:none;font:700 11px/1.1 system-ui,sans-serif;color:#f8fafc;text-shadow:0 1px 2px #000}
+    #sf-panel,#sf-svg-layer,#mateit-engine-arrows,#mateit-move-markers,.mateit-move-mark{display:none!important}\n    #mateit-eval-bar{position:fixed;z-index:2147483646;display:flex;flex-direction:column;align-items:center;gap:4px;pointer-events:none;font:700 11px/1.1 system-ui,sans-serif;color:#f8fafc;text-shadow:0 1px 2px #000}
     #mateit-eval-meter{position:relative;width:14px;min-height:80px;overflow:hidden;border:1px solid #777;border-radius:2px;background:#171717;box-shadow:0 1px 5px #0008}
     #mateit-eval-black{position:absolute;top:0;left:0;right:0;background:#292929}
     #mateit-eval-white{position:absolute;bottom:0;left:0;right:0;background:#f7f7f7}
@@ -55,14 +55,12 @@
     $("#mateit-eval-score",root).textContent=(whiteScore>0?"+":"")+whiteScore.toFixed(2);
     positionBar();
   }
-  function parseScore(value, fen){
+  function parseScore(value){
     const raw=String(value||"");
     const mate=raw.match(/^([+-]?)M(\\d+)$/i);
     if(mate){const sign=mate[1]==="-"?-1:1;return sign*(10-Math.min(9,Number(mate[2])));}
     const n=Number(raw);
-    if(!Number.isFinite(n))return null;
-    // UCI scores are reported from the side-to-move perspective.
-    return (fen.split(/\\s+/)[1]==="b"?-1:1)*n;
+    return Number.isFinite(n)?n:null;
   }
   let turnTrackerBoard=null, turnTrackerPlacement="", trackedTurn="w", turnTrackerMoveCount=-1;
   function placementMap(placement) {
@@ -258,7 +256,7 @@
     const fen=boardFen(board,0);
     if(fen&&fen!==latestFen){
       latestFen=fen;
-      showEvaluation(latestScore??0,fen);
+      showEvaluation(0,fen);
       clearTimeout(analysisTimer);
       stopSearch();
       analysisTimer=setTimeout(()=>{const current=boardFen(boardEl,0);if(current&&current===latestFen){if(!engine)startEngine();else analyse(current);}},180);
